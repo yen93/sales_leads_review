@@ -1,0 +1,14 @@
+## main task: update education_leads.html
+- add button for us to "input new leads"
+- user should be able to input fields_list
+- submitted rows to be inserted into manually_found_educ_leads
+
+**fields_list:**
+1. email
+2. firstname
+3. lastname
+4. role
+5. account (display as "School/Association")
+6. school_or_association (dropdown)
+
+

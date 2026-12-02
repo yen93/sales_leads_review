@@ -1,0 +1,70 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Education Leads — merge manually-added outreach tracker into education_leads.html with a section toggle
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_educ_leads_merge_tabs.txt: transfer manual_ed_leads
+(dashboard education_outreach.html) into ed_leads_new (this site's
+education_leads.html) so the two tabs are merged, with toggle_sections:
+1. Automation Scraped Leads (existing page), 2. Manually Added Leads.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the prompt, this repo's public/education_leads.html and server/index.js,
+and the dashboard's public/education_outreach.html, server/metrics/
+education-outreach.js, server/educationInsight.js and the dashboard's
+/api/sales/education-outreach + /education-insight routes. Found the manual page
+is a read-only tracker (KPI cards, funnel + status doughnut charts, leads table)
+plus an AI-insights panel powered by Google Gemini, which this standalone site
+has no config/secret for. Checked app.js here already has barChart/pieChart,
+renderSortableTable and public/vendor/chart.umd.min.js.
+
+Asked two questions. Answers: drop the AI panel (and disable any edge function
+that loads it — none exists in this repo; it was a dashboard Express route, not
+ported), and default section = Manually Added Leads.
+
+--------------------------------------------------------------------------------
+ASSISTANT (implementation):
+- Created server/metrics/education-outreach.js (ported verbatim from the
+  dashboard; reads public.manually_found_educ_leads, public.educ_processed_
+  messages, public.status; plain SELECTs).
+- server/index.js: imported getEducationOutreach and added read-only
+  GET /api/sales/education-outreach (behind requireAuth + requireFullAccess,
+  no review gate, no cache).
+- Rewrote public/education_leads.html as one page with a top toggle
+  (#sectionSeg): Manually Added Leads (default) and Automation Scraped Leads.
+  Each section's JS is an IIFE (Manual / Scraped) to avoid global-name clashes;
+  element IDs namespaced (m* manual, s* scraped); sections boot lazily on first
+  show. Scraped section behaviour unchanged. AI panel dropped.
+- Verified: node --check on both server files; server boots; /api/health 200,
+  /api/sales/education-outreach 401 unauthenticated (mounted), page 200; grep
+  found no stale IDs or AI remnants; chart helper signatures match.
+Noted deploy caveat: no new secret, but the Cloud Run DB role must be able to
+SELECT the three manual tables. Nothing deployed.
+
+--------------------------------------------------------------------------------
+USER:
+/cm — one-line git commit command.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Checked git status (nothing staged; modified education_leads.html and
+server/index.js; new education-outreach.js and the prompt file) and returned:
+git commit -m "feat(education-leads): merge manual outreach tracker into
+education leads page with a section toggle (...), add read-only
+education-outreach API"
+
+--------------------------------------------------------------------------------
+USER:
+/dcp — save chat history, update as_built.txt / CLAUDE.md / .gitignore, no git.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Running the dcp steps (this file, as_built.txt update, CLAUDE.md check,
+.gitignore check).
+
+================================================================================
+END OF EXPORT
+================================================================================

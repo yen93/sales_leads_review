@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — sales_leads_review
-Last updated: 2026-12-02 (education Responded/Bounced cards)
+Last updated: 2026-12-02 (education leads: manual tracker merged in via toggle)
 ================================================================================
 
 SCRIPTS
@@ -23,6 +23,10 @@ SCRIPTS
   poc_email + hunter_confidence + hunter_enrichment_datetime) and
   setEducationLeadManualEmail (poc_email + manual_enrichment_datetime +
   manually_enriched_by). Same auto+manual model as alternate_leads.
+- server/metrics/education-outreach.js — getEducationOutreach(): read-only
+  manually-added education outreach tracker (cards, funnel, status breakdown,
+  per-lead rows) from public.manually_found_educ_leads + educ_processed_messages +
+  public.status. Served at GET /api/sales/education-outreach (no review gate).
 - public/alternate_leads.html, insta_leads.html, education_leads.html — the three
   review pages (left-rail nav); app.js/app.css shared shell; login.html; index.html.
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
@@ -99,6 +103,19 @@ EDUCATION LEADS OUTCOME CARDS (education_leads.html)
   (not clickable filters). No server change; outreach_status is set by the
   external outreach pipeline / Gmail watchers, not by this app.
 
+EDUCATION LEADS PAGE — TWO SECTIONS (education_leads.html)
+- Top toggle (#sectionSeg): "Manually Added Leads" (DEFAULT) and "Automation
+  Scraped Leads". Sections boot lazily on first show; each section's JS is an IIFE
+  (Manual / Scraped) with namespaced ids (m* / s*).
+- Manually Added Leads: read-only tracker ported from ../dashboard
+  education_outreach.html — Segment filter (All/Schools/Associations), KPI cards
+  (Total, Contacted, Responded, Reply rate, Bounced; Contacted/Responded/Bounced
+  filter the table), funnel bar + status doughnut charts (Chart.js, vendor/), and
+  an All-leads sortable table. The dashboard's Gemini AI-insights panel was
+  deliberately NOT ported (no Gemini secret on this service).
+- Automation Scraped Leads: the existing review queue (tagging, Hunter
+  enrichment, For manual, outcome cards) — behaviour unchanged.
+
 EXTERNAL INTEGRATIONS
 - Hunter.io (https://api.hunter.io/v2) — REST API, account credits + email-finder;
   used by Alternate and Education lead enrichment. Credential: HUNTER_API_KEY env
@@ -116,6 +133,9 @@ DATA STORES (shared with ../dashboard)
 - public.alternate_leads (+ alternate_leads_review_log), public.insta_stories
   (+ review log), public.auto_found_educ_leads (+ review log),
   public.ai_verified_cold_leads, public.dashboard_login_codes.
+- Read-only (manual education tracker): public.manually_found_educ_leads,
+  public.educ_processed_messages, public.status. The Cloud Run DB role must be
+  able to SELECT these.
 
 OTHER
 - Deployed revision may lag the working tree: card changes made after the first

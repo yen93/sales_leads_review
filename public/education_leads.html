@@ -35,6 +35,16 @@
       border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .eo-clear:hover { border-color: var(--accent); color: var(--accent); }
 
+    /* Input-new-leads form (reuses the .al-modal shell) */
+    .eo-form-row { display: block; margin-bottom: 12px; }
+    .eo-form-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    .eo-input { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); box-sizing: border-box; }
+    .eo-input:focus { outline: none; border-color: var(--accent); }
+    .eo-input.is-bad { border-color: var(--neg); }
+    .eo-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+    @media (max-width: 520px) { .eo-form-grid { grid-template-columns: 1fr; } }
+
     /* ===== Automation Scraped Leads (review queue) ===== */
     .al-select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--text); cursor: pointer; min-width: 120px; }
@@ -178,6 +188,7 @@
           <span class="step">3</span><h2>All leads</h2>
           <span class="head-info" data-info="Every outreach lead with its workflow status, number of emails sent, last send date, and whether it responded or bounced. Search & sort any column." data-src="Supabase → manually_found_educ_leads (+ responded flag from educ_processed_messages)"></span>
           <div class="spacer"></div>
+          <button type="button" id="mAddBtn" class="al-enrich-btn" style="display:none">＋ Input new leads</button>
           <span class="muted" id="mCount" style="font-size:13px"></span>
         </div>
         <div class="eo-filterchip" id="mFilterChip">
@@ -419,6 +430,119 @@
       renderCharts();
       renderTable();
       updateFilterChip();
+      updateAddBtn();
+    }
+
+    // ----- Input new leads -------------------------------------------------
+    var ADD = { count: 0 };
+    function canReview() { return !!(DATA && DATA.canReview); }
+    function updateAddBtn() {
+      var btn = document.getElementById('mAddBtn');
+      if (btn) btn.style.display = canReview() ? 'inline-flex' : 'none';
+    }
+
+    function formRow(label, control) {
+      return '<label class="eo-form-row"><span class="eo-form-label">' + esc(label) + '</span>' + control + '</label>';
+    }
+    function setAddStatus(msg, kind) {
+      var el = document.getElementById('mAddStatus');
+      if (!el) return;
+      el.textContent = msg || '';
+      el.className = 'al-modal-msg' + (kind === 'err' ? ' err' : '');
+      el.style.color = kind === 'ok' ? 'var(--pos)' : '';
+    }
+    function onAddKey(e) { if (e.key === 'Escape') closeAddModal(); }
+    function closeAddModal() {
+      var ov = document.getElementById('mAddOverlay');
+      if (ov) ov.remove();
+      document.removeEventListener('keydown', onAddKey);
+    }
+
+    function openAddModal() {
+      if (!canReview() || document.getElementById('mAddOverlay')) return;
+      ADD.count = 0;
+      var ov = document.createElement('div');
+      ov.id = 'mAddOverlay'; ov.className = 'al-modal-overlay';
+      ov.innerHTML = '<div class="al-modal" role="dialog" aria-modal="true">' +
+        '<div class="al-modal-head"><h3>Input new education leads</h3>' +
+          '<button type="button" class="close" data-act="close" aria-label="Close">×</button></div>' +
+        '<div class="al-modal-body">' +
+          '<p class="al-modal-msg" style="padding:10px 0 14px">Hand-add a school or association to the outreach campaign. The pipeline drafts and sends the first email automatically. All fields are required.</p>' +
+          '<form id="mAddForm" autocomplete="off">' +
+            formRow('School / Association', '<input type="text" class="eo-input" name="account" placeholder="e.g. Sydney Grammar School" required>') +
+            formRow('Type', '<select class="eo-input" name="school_or_association" required>' +
+              '<option value="">— choose —</option><option value="school">School</option><option value="association">Association</option></select>') +
+            '<div class="eo-form-grid">' +
+              formRow('First name', '<input type="text" class="eo-input" name="firstname" placeholder="e.g. Jane" required>') +
+              formRow('Last name', '<input type="text" class="eo-input" name="lastname" placeholder="e.g. Smith" required>') +
+            '</div>' +
+            formRow('Role', '<input type="text" class="eo-input" name="role" placeholder="e.g. Head of Outdoor Education" required>') +
+            formRow('Email', '<input type="email" class="eo-input" name="email" placeholder="name@school.edu.au" required>') +
+          '</form>' +
+          '<div class="al-modal-msg" id="mAddStatus" style="padding:0 0 4px"></div>' +
+        '</div>' +
+        '<div class="al-modal-foot">' +
+          '<span class="sel-count" id="mAddCount"></span><div class="spacer"></div>' +
+          '<button type="button" class="al-btn-ghost" data-act="close">Close</button>' +
+          '<button type="button" class="al-btn-primary" data-act="add">Add lead</button>' +
+        '</div></div>';
+      document.body.appendChild(ov);
+      document.addEventListener('keydown', onAddKey);
+      ov.addEventListener('click', function (e) { if (e.target === ov) closeAddModal(); });
+      ov.querySelectorAll('[data-act]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var act = el.getAttribute('data-act');
+          if (act === 'close') closeAddModal();
+          else if (act === 'add') submitAdd();
+        });
+      });
+      var form = document.getElementById('mAddForm');
+      form.addEventListener('submit', function (e) { e.preventDefault(); submitAdd(); });
+      form.querySelector('[name=account]').focus();
+    }
+
+    var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    function submitAdd() {
+      var form = document.getElementById('mAddForm');
+      var btn = document.querySelector('#mAddOverlay [data-act="add"]');
+      if (!form || !btn) return;
+      var field = function (n) { return form.querySelector('[name=' + n + ']'); };
+      var get = function (n) { var f = field(n); return ((f && f.value) || '').trim(); };
+      form.querySelectorAll('.eo-input').forEach(function (f) { f.classList.remove('is-bad'); });
+
+      var payload = {
+        account: get('account'),
+        school_or_association: get('school_or_association'),
+        firstname: get('firstname'),
+        lastname: get('lastname'),
+        role: get('role'),
+        email: get('email'),
+      };
+      var bad = function (name, msg) { setAddStatus(msg, 'err'); var f = field(name); f.classList.add('is-bad'); f.focus(); };
+      if (!payload.account) { bad('account', 'Enter the school or association name.'); return; }
+      if (payload.school_or_association !== 'school' && payload.school_or_association !== 'association') { bad('school_or_association', 'Choose School or Association.'); return; }
+      if (!payload.firstname) { bad('firstname', 'Enter the contact first name.'); return; }
+      if (!payload.lastname) { bad('lastname', 'Enter the contact last name.'); return; }
+      if (!payload.role) { bad('role', 'Enter the contact role.'); return; }
+      if (!payload.email) { bad('email', 'Enter the contact email.'); return; }
+      if (!EMAIL_RE.test(payload.email)) { bad('email', 'Enter a valid email address.'); return; }
+
+      btn.disabled = true;
+      setAddStatus('Adding…', '');
+      postJSON('/api/sales/education-outreach/leads', payload).then(function () {
+        ADD.count++;
+        var cnt = document.getElementById('mAddCount');
+        if (cnt) cnt.textContent = ADD.count + (ADD.count === 1 ? ' lead added' : ' leads added') + ' this session';
+        setAddStatus('✓ Added “' + payload.account + '”. Add another, or Close.', 'ok');
+        ['account', 'firstname', 'lastname', 'role', 'email'].forEach(function (n) { var f = field(n); if (f) f.value = ''; });
+        field('school_or_association').value = '';
+        field('account').focus();
+        btn.disabled = false;
+        loadData();   // refresh cards, charts and the table behind the modal
+      }).catch(function (err) {
+        btn.disabled = false;
+        setAddStatus(err.message || 'Could not add the lead.', 'err');
+      });
     }
 
     function wireControls() {
@@ -433,6 +557,8 @@
       document.getElementById('mClear').addEventListener('click', function () {
         VIEW = 'all'; renderCards(); renderTable(); updateFilterChip();
       });
+      var addBtn = document.getElementById('mAddBtn');
+      if (addBtn) addBtn.addEventListener('click', openAddModal);
     }
 
     function loadData() {

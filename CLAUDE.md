@@ -12,6 +12,9 @@ if this file grows past ~400 lines.
 - Lead data modules in `server/metrics/*-leads.js` return the raw leads; most KPI
   card counts are computed in the browser (`computeCards()` in each page), except
   Alternate Leads' Responded/Bounced which the server computes.
+- `education_leads.html` has a top toggle: Manually Added Leads (default; read-only
+  tracker from `server/metrics/education-outreach.js`, no AI panel) and Automation
+  Scraped Leads (the review queue). Each section is an IIFE with namespaced ids.
 - Pages share `public/app.js` (auth, fetch helpers, sortable table, sidebar).
 - Run: `npm install`, set env (`.env.example`), `npm run dev` (port 8080). Without
   GMAIL_APP_PASSWORD, login codes print to the server console.

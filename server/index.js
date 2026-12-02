@@ -12,7 +12,7 @@ import { authRouter, requireAuth, requireFullAccess } from './auth.js';
 import { canReviewAltLeads, canReviewEducLeads, canReviewInstaLeads } from './users.js';
 import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, enrichAlternateLeads, setAlternateLeadManualEmail } from './metrics/alternate-leads.js';
 import { getEducationLeads, setEducationLeadReview, getEducationEnrichCredits, enrichEducationLeads, setEducationLeadManualEmail } from './metrics/education-leads.js';
-import { getEducationOutreach } from './metrics/education-outreach.js';
+import { getEducationOutreach, addManualEducationLead } from './metrics/education-outreach.js';
 import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -210,15 +210,38 @@ sales.post('/education-leads/enrich', async (req, res) => {
 });
 
 // Manually-added education leads — the cold-outreach tracker shown under the
-// "Manually Added Leads" toggle on the Education Leads page. Read-only (plain
-// SELECTs of the manually_found_educ_leads + educ_processed_messages tables and
-// the status dictionary); no per-user tagging, so no review permission gate.
-sales.get('/education-outreach', async (_req, res) => {
+// "Manually Added Leads" toggle on the Education Leads page. The GET is read-only
+// (plain SELECTs of the manually_found_educ_leads + educ_processed_messages
+// tables and the status dictionary) and exposes `canReview` so the client can
+// show the "Input new leads" action to reviewers only. The POST lets a reviewer
+// hand-add one prospect (plain INSERT; same reviewers as the scraped queue).
+sales.get('/education-outreach', async (req, res) => {
   try {
-    res.json(await getEducationOutreach());
+    const payload = await getEducationOutreach();
+    res.json({ ...payload, canReview: canReviewEducLeads(req.user && req.user.email) });
   } catch (err) {
     console.error('[sales:education-outreach]', err);
     res.status(502).json({ error: 'Failed to load education outreach from data source.', detail: err.message });
+  }
+});
+sales.post('/education-outreach/leads', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can add education leads.' });
+  }
+  try {
+    const out = await addManualEducationLead(req.body || {});
+    if (out && out.error === 'missing-account') return res.status(400).json({ error: 'Enter the school or association name.' });
+    if (out && out.error === 'invalid-kind') return res.status(400).json({ error: 'Choose School or Association.' });
+    if (out && out.error === 'missing-firstname') return res.status(400).json({ error: 'Enter the contact first name.' });
+    if (out && out.error === 'missing-lastname') return res.status(400).json({ error: 'Enter the contact last name.' });
+    if (out && out.error === 'missing-role') return res.status(400).json({ error: 'Enter the contact role.' });
+    if (out && out.error === 'missing-email') return res.status(400).json({ error: 'Enter the contact email.' });
+    if (out && out.error === 'invalid-email') return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (out && out.error === 'not-configured') return res.status(503).json({ error: 'Data source not configured.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:education-outreach add]', err);
+    res.status(502).json({ error: 'Failed to add the lead.', detail: err.message });
   }
 });
 

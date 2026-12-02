@@ -188,6 +188,54 @@ export async function getEducationOutreach() {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Manual lead entry — the "Input new leads" action on the Manually Added tab.
+// A reviewer hand-types a school/association prospect; we INSERT one brand-new
+// row into manually_found_educ_leads (id + created_at come from table defaults;
+// status is left NULL so the outreach pipeline drafts/sends the first email).
+// This is user-driven single-row entry, not a data sync — a plain parameterised
+// INSERT, never a truncate/drop-reload.
+// ---------------------------------------------------------------------------
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const KINDS = new Set(['school', 'association']);
+
+/**
+ * Insert one manually-entered education outreach lead. Returns { id, createdAt }
+ * on success, or { error } for a validation/config failure (the route maps the
+ * error code to a 400/503 with a friendly message).
+ *
+ * All six fields are required: email (valid address), firstname, lastname, role,
+ * account = the School/Association name, school_or_association = 'school' |
+ * 'association'.
+ */
+export async function addManualEducationLead(input) {
+  if (!supabaseConfigured()) return { error: 'not-configured' };
+  const clean = (v) => String(v == null ? '' : v).trim();
+  const email = clean(input && input.email);
+  const firstname = clean(input && input.firstname);
+  const lastname = clean(input && input.lastname);
+  const role = clean(input && input.role);
+  const account = clean(input && input.account);
+  const kind = clean(input && input.school_or_association).toLowerCase();
+
+  if (!account) return { error: 'missing-account' };
+  if (!KINDS.has(kind)) return { error: 'invalid-kind' };
+  if (!firstname) return { error: 'missing-firstname' };
+  if (!lastname) return { error: 'missing-lastname' };
+  if (!role) return { error: 'missing-role' };
+  if (!email) return { error: 'missing-email' };
+  if (!EMAIL_RE.test(email)) return { error: 'invalid-email' };
+
+  const rows = await q(
+    `INSERT INTO public.manually_found_educ_leads
+       (email, firstname, lastname, role, account, school_or_association)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id, created_at`,
+    [email, firstname, lastname, role, account, kind]
+  );
+  return { id: rows[0].id, createdAt: rows[0].created_at };
+}
+
 function notConfigured() {
   return {
     asOf: new Date().toISOString(),
