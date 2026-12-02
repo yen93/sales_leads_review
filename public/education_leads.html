@@ -116,6 +116,8 @@
           <button type="button" data-view="manual">For manual</button>
           <button type="button" data-view="dispatch">For dispatch</button>
           <button type="button" data-view="sent">Intro sent</button>
+          <button type="button" data-view="responded">Responded</button>
+          <button type="button" data-view="bounced">Bounced</button>
           <button type="button" data-view="skip">Skipped</button>
         </div>
         <span class="muted" id="elAsOf" style="font-size:13px"></span>
@@ -144,7 +146,7 @@
   <script src="app.js?v=25"></script>
   <script>
     var DATA = null;
-    var VIEW = 'queue';         // queue (intro not sent) | pending | enrich (Send intro, no email) | manual | dispatch (Send intro, email, queued) | sent (thread exists) | skip
+    var VIEW = 'queue';         // queue (intro not sent) | pending | enrich (Send intro, no email) | manual | dispatch (Send intro, email, queued) | sent (thread exists) | responded (8A) | bounced (10A) | skip
     var TABLE_STATE = {};
 
     function numfmt(n) { return (n == null) ? '—' : fmt(n, 'count'); }
@@ -160,6 +162,9 @@
     function introSent(l) { return !!(l && l.threadId); }
     // Queued for dispatch = the outreach pipeline has flagged the lead ready to send (outreach_status = 'send intro').
     function queued(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === 'send intro'; }
+    // Post-send outreach outcomes carried on outreach_status: '8A' = responded, '10A' = bounced.
+    function responded(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === '8a'; }
+    function bounced(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === '10a'; }
     // Editable until the intro is actually sent; enrichment- and dispatch-stage leads stay editable.
     function editableRow(l) { return !introSent(l); }
     // Hunter has already run on this lead (email found or not) — don't re-enrich (would re-spend a credit).
@@ -173,6 +178,8 @@
     function activeLeads() { return allLeads().filter(function (l) { return !introSent(l); }); }   // the queue
     function viewRows() {
       if (VIEW === 'sent') return allLeads().filter(introSent);
+      if (VIEW === 'responded') return allLeads().filter(responded);
+      if (VIEW === 'bounced') return allLeads().filter(bounced);
       if (VIEW === 'skip') return allLeads().filter(function (l) { return l.review === 'skip'; });
       var ls = activeLeads();
       if (VIEW === 'queue') return ls;
@@ -196,11 +203,8 @@
       var c = { pending: 0, forEnrich: 0, forManual: 0, forDispatch: 0, sent: 0, skip: 0, sendAll: 0, skipAll: 0, responded: 0, bounced: 0 };
       var regions = {}, oldest = null;
       all.forEach(function (l) {
-        // Post-send outreach outcomes carried on auto_found_educ_leads.outreach_status:
-        // '8A' = responded, '10A' = bounced (set by the outreach pipeline / Gmail watchers).
-        var os = (l.outreachStatus || '').trim().toLowerCase();
-        if (os === '8a') c.responded++;
-        else if (os === '10a') c.bounced++;
+        if (responded(l)) c.responded++;
+        else if (bounced(l)) c.bounced++;
 
         if (l.review === 'send' || introSent(l)) c.sendAll++;
         else if (l.review === 'skip') c.skipAll++;
@@ -243,10 +247,10 @@
           info: 'Organisations tagged Send intro, with a contact email, that the outreach pipeline has queued to send (status = \'Send intro\' AND poc_email IS NOT NULL AND outreach_status = \'send intro\'). They wait on the automation, which sends the intro (creating a thread) and moves them to Intro sent.' },
         { label: 'Intro sent', value: numfmt(c.sent), view: 'sent', sub: 'intro emailed',
           info: 'Organisations where the intro has been sent — a Gmail thread exists (thread_id IS NOT NULL). Read-only; these have left the queue.' },
-        { label: 'Responded', value: numfmt(c.responded), sub: 'replied to the intro',
-          info: 'Organisations whose intro got a reply — outreach_status = \'8A\' on auto_found_educ_leads (set by the outreach pipeline after send). Display-only.' },
-        { label: 'Bounced', value: numfmt(c.bounced), sub: 'intro email bounced',
-          info: 'Organisations whose intro email bounced — outreach_status = \'10A\' on auto_found_educ_leads (set by the outreach pipeline after send). Display-only.' },
+        { label: 'Responded', value: numfmt(c.responded), view: 'responded', sub: 'replied to the intro',
+          info: 'Organisations whose intro got a reply — outreach_status = \'8A\' on auto_found_educ_leads (set by the outreach pipeline after send).' },
+        { label: 'Bounced', value: numfmt(c.bounced), view: 'bounced', sub: 'intro email bounced',
+          info: 'Organisations whose intro email bounced — outreach_status = \'10A\' on auto_found_educ_leads (set by the outreach pipeline after send).' },
         { label: 'Skipped', value: numfmt(c.skip), view: 'skip', sub: 'not pursued',
           info: 'Organisations tagged Skip — not a fit.' },
         { label: 'Send-intro rate', value: c.sendRate == null ? '—' : c.sendRate + '%',
@@ -366,6 +370,8 @@
           : VIEW === 'manual' ? 'Nothing to enter by hand — Hunter found an address for every approved org.'
           : VIEW === 'dispatch' ? 'Nothing waiting — no emailable Send intro orgs awaiting outreach.'
           : VIEW === 'sent' ? 'No intros sent yet — no orgs have an email thread.'
+          : VIEW === 'responded' ? 'No responses yet — no orgs with outreach_status 8A.'
+          : VIEW === 'bounced' ? 'No bounces — no orgs with outreach_status 10A.'
           : 'No leads match this filter.',
         onCount: function (shown, total) {
           var el = document.getElementById('elCount');

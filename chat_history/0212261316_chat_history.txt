@@ -1,0 +1,48 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Education Leads — add Responded and Bounced KPI cards (outreach_status)
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_educ_leads_responded_and_bounced_cards.txt.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the prompt: update education_leads.html, add two new cards (Responded,
+Bounced), data from auto_found_educ_leads.outreach_status. Read
+public/education_leads.html, server/metrics/education-leads.js,
+server/metrics/alternate-leads.js, as_built.txt, and the Alternate page's
+Responded/Bounced card code for convention. Found outreach_status is already
+selected by the server SQL and delivered per lead as outreachStatus, so no
+server change was needed. Edited public/education_leads.html only:
+- computeCards(): added responded / bounced counters; outreachStatus (trimmed,
+  case-insensitive) '8a' = responded, '10a' = bounced, counted over all leads.
+- renderCards(): added Responded and Bounced cards after "Intro sent", before
+  "Skipped"; display-only (no view filter), with info tooltips.
+No data writes; nothing deployed.
+
+--------------------------------------------------------------------------------
+USER:
+/cm — one-line git commit command.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Inspected git status/diff (as_built.txt and education_leads.html modified; chat
+history and prompt file untracked). Produced: git commit -m "feat(education-leads):
+add display-only Responded (8A) and Bounced (10A) cards computed client-side from
+outreach_status".
+
+--------------------------------------------------------------------------------
+USER:
+/dcp — save chat, update as_built.txt, CLAUDE.md, .gitignore (no git commands).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Wrote this chat-history file, updated as_built.txt with the Education
+Responded/Bounced cards, left CLAUDE.md and .gitignore unchanged (no rule,
+architecture or sensitive-file change). No git commands run.
+
+================================================================================
+END OF EXPORT
+================================================================================

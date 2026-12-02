@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — sales_leads_review
-Last updated: 2026-12-02 (education dispatch/intro-sent fix)
+Last updated: 2026-12-02 (education Responded/Bounced cards)
 ================================================================================
 
 SCRIPTS
@@ -91,6 +91,13 @@ EDUCATION LEADS ENRICHMENT (Hunter.io)
   POST .../enrich {ids}, POST .../:id/manual-email {email}.
 - Same new 4 columns on public.auto_found_educ_leads (migration 2026-12-02).
 - providers/hunter.js findEmail now accepts a domain (preferred over company).
+
+EDUCATION LEADS OUTCOME CARDS (education_leads.html)
+- Responded (outreach_status = '8A') and Bounced (outreach_status = '10A') cards,
+  placed after "Intro sent". Computed client-side in computeCards() from the
+  per-lead outreachStatus (trimmed, case-insensitive) over all leads. Display-only
+  (not clickable filters). No server change; outreach_status is set by the
+  external outreach pipeline / Gmail watchers, not by this app.
 
 EXTERNAL INTEGRATIONS
 - Hunter.io (https://api.hunter.io/v2) — REST API, account credits + email-finder;
