@@ -1,0 +1,14 @@
+## main task: update education_leads.html
+- fix for_dispatch and intro_sent
+
+**intro_sent:**
+select * from auto_found_educ_leads
+where thread_id is not null
+
+**for_dispatch:**
+SELECT *
+FROM public.auto_found_educ_leads l
+WHERE poc_firstname IS NOT NULL  
+  AND lower(btrim(l.status)) = 'send intro'           
+  AND l.poc_email IS NOT NULL                         
+  AND thread_id is null 

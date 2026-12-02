@@ -144,17 +144,22 @@
   <script src="app.js?v=25"></script>
   <script>
     var DATA = null;
-    var VIEW = 'queue';         // queue (intro not sent) | pending | enrich (Send intro, no email) | dispatch (Send intro, email) | sent (outreach started) | skip
+    var VIEW = 'queue';         // queue (intro not sent) | pending | enrich (Send intro, no email) | manual | dispatch (Send intro, email, queued) | sent (thread exists) | skip
     var TABLE_STATE = {};
 
     function numfmt(n) { return (n == null) ? '—' : fmt(n, 'count'); }
     function txt(v) { return (v === null || v === undefined || v === '') ? '—' : esc(String(v)); }
     function canReview() { return !!(DATA && DATA.canReview); }
 
-    // THREE-STAGE funnel: approval tag is `status`='Send intro' (review==='send'); an email found by
-    // enrichment (poc_email) makes it mailable (For dispatch); outreach_status 'started' = intro sent.
+    // FUNNEL: approval tag is `status`='Send intro' (review==='send'); enrichment finds an email
+    // (poc_email); the pipeline queues it (outreach_status='send intro') → For dispatch; once the intro
+    // is sent a Gmail thread_id exists → Intro sent (outreach_status then holds a lifecycle code).
     function hasEmail(l) { return !!(l && l.pocEmail); }
-    function introSent(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === 'started'; }
+    // Intro sent = a Gmail thread exists (thread_id IS NOT NULL). outreach_status then carries a
+    // lifecycle code (1B/8A/10A…); it is NOT a 'started' flag.
+    function introSent(l) { return !!(l && l.threadId); }
+    // Queued for dispatch = the outreach pipeline has flagged the lead ready to send (outreach_status = 'send intro').
+    function queued(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === 'send intro'; }
     // Editable until the intro is actually sent; enrichment- and dispatch-stage leads stay editable.
     function editableRow(l) { return !introSent(l); }
     // Hunter has already run on this lead (email found or not) — don't re-enrich (would re-spend a credit).
@@ -173,7 +178,7 @@
       if (VIEW === 'queue') return ls;
       if (VIEW === 'enrich') return ls.filter(needsEnrich);
       if (VIEW === 'manual') return ls.filter(needsManualEnrich);
-      if (VIEW === 'dispatch') return ls.filter(function (l) { return l.review === 'send' && hasEmail(l); });
+      if (VIEW === 'dispatch') return ls.filter(function (l) { return l.review === 'send' && hasEmail(l) && queued(l); });
       return ls.filter(function (l) { return l.review === 'pending'; });
     }
 
@@ -194,12 +199,17 @@
         if (l.review === 'send' || introSent(l)) c.sendAll++;
         else if (l.review === 'skip') c.skipAll++;
 
-        if (introSent(l)) { c.sent++; return; }                        // outreach started — intro sent
+        if (introSent(l)) { c.sent++; return; }                        // thread_id present — intro sent
         if (l.review === 'skip') { c.skip++; return; }
         if (l.review === 'send') {                                      // approved → enrichment funnel
-          if (hasEmail(l)) c.forDispatch++;                            // email found → dispatch
-          else if (hunterEnriched(l)) c.forManual++;                   // Hunter ran, no email → manual
-          else c.forEnrich++;                                          // awaiting Hunter
+          if (!hasEmail(l)) {
+            if (hunterEnriched(l)) c.forManual++;                      // Hunter ran, no email → manual
+            else c.forEnrich++;                                        // awaiting Hunter
+          } else if (queued(l)) {
+            c.forDispatch++;                                           // email + queued (outreach_status 'send intro') → dispatch
+          }
+          // email found but not yet queued for dispatch: not counted here — the outreach
+          // pipeline flags it ('send intro') to move it into For dispatch.
           return;
         }
         c.pending++;
@@ -223,10 +233,10 @@
           info: 'Organisations tagged Send intro with no contact email and not yet run through Hunter (status = \'Send intro\' AND poc_email IS NULL AND hunter_enrichment_datetime IS NULL). Use Enrich to look the email up from the domain + contact name; found emails move to For dispatch.' },
         { label: 'For manual enrichment', value: numfmt(c.forManual), view: 'manual', sub: 'Hunter found no email',
           info: 'Organisations tagged Send intro with no email that Hunter already tried and couldn\'t find an address for (hunter_enrichment_datetime set). A reviewer types the email in by hand, or Skips the org.' },
-        { label: 'For dispatch', value: numfmt(c.forDispatch), view: 'dispatch', sub: 'email found — awaiting outreach',
-          info: 'Organisations tagged Send intro that have a contact email (status = \'Send intro\' AND poc_email IS NOT NULL). They wait on the outreach automation, which sends the intro and moves them to Intro sent.' },
-        { label: 'Intro sent', value: numfmt(c.sent), view: 'sent', sub: 'outreach started',
-          info: 'Organisations where the intro has been sent — outreach_status = \'started\'. Read-only; these have left the queue.' },
+        { label: 'For dispatch', value: numfmt(c.forDispatch), view: 'dispatch', sub: 'queued — awaiting send',
+          info: 'Organisations tagged Send intro, with a contact email, that the outreach pipeline has queued to send (status = \'Send intro\' AND poc_email IS NOT NULL AND outreach_status = \'send intro\'). They wait on the automation, which sends the intro (creating a thread) and moves them to Intro sent.' },
+        { label: 'Intro sent', value: numfmt(c.sent), view: 'sent', sub: 'intro emailed',
+          info: 'Organisations where the intro has been sent — a Gmail thread exists (thread_id IS NOT NULL). Read-only; these have left the queue.' },
         { label: 'Skipped', value: numfmt(c.skip), view: 'skip', sub: 'not pursued',
           info: 'Organisations tagged Skip — not a fit.' },
         { label: 'Send-intro rate', value: c.sendRate == null ? '—' : c.sendRate + '%',
@@ -270,7 +280,7 @@
     }
     // Which funnel stage the lead is at (mirrors the cards).
     function stageNote(row) {
-      if (introSent(row)) return '<div class="al-queue-note">✓ Intro sent — outreach ' + esc(row.outreachStatus || 'started') + '</div>';
+      if (introSent(row)) return '<div class="al-queue-note">✓ Intro sent' + (row.outreachStatus ? ' — outreach ' + esc(row.outreachStatus) : '') + '</div>';
       if (row.review === 'send') {
         if (hasEmail(row)) {
           if (row.manuallyEnrichedBy) return '<div class="al-queue-note">✓ Email added manually — awaiting outreach</div>';
@@ -345,7 +355,7 @@
           : VIEW === 'enrich' ? 'Nothing waiting — no Send intro orgs awaiting Hunter.'
           : VIEW === 'manual' ? 'Nothing to enter by hand — Hunter found an address for every approved org.'
           : VIEW === 'dispatch' ? 'Nothing waiting — no emailable Send intro orgs awaiting outreach.'
-          : VIEW === 'sent' ? 'No intros sent yet — no orgs have outreach_status = started.'
+          : VIEW === 'sent' ? 'No intros sent yet — no orgs have an email thread.'
           : 'No leads match this filter.',
         onCount: function (shown, total) {
           var el = document.getElementById('elCount');

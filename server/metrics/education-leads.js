@@ -25,7 +25,7 @@ const SQL = `
     l.id, l.org_name, l.school_or_association, l.country, l.region, l.website,
     l.domain, l.category, l.sector, l.status,
     l.poc_firstname, l.poc_lastname, l.poc_role,
-    l.poc_email, l.outreach_status, l.enrichment_date,
+    l.poc_email, l.outreach_status, l.thread_id, l.enrichment_date,
     l.hunter_confidence, l.hunter_enrichment_datetime AS hunter_enriched_at,
     l.manual_enrichment_datetime AS manual_enriched_at, l.manually_enriched_by,
     COALESCE(l.created_at, l.updated_at) AS found_at,
@@ -58,7 +58,8 @@ function classify(r) {
     pocName,
     pocRole: (r.poc_role || '').trim(),
     pocEmail: (r.poc_email || '').trim(),             // found by enrichment → mailable (For dispatch)
-    outreachStatus: (r.outreach_status || '').trim(), // 'started' once the intro has been sent
+    outreachStatus: (r.outreach_status || '').trim(), // outreach lifecycle code (e.g. 1B/8A/10A) once the intro is sent; 'send intro' = queued for dispatch
+    threadId: (r.thread_id || '').trim() || null,     // a Gmail thread exists → the intro has been sent (intro-sent marker)
     enrichmentDate: r.enrichment_date || null,
     hunterConfidence: r.hunter_confidence == null ? null : Number(r.hunter_confidence), // Hunter score 0–100 when an email was found
     hunterEnrichedAt: r.hunter_enriched_at || null,   // Hunter enrichment has run (email found or not)
@@ -103,11 +104,11 @@ export async function setEducationLeadReview(id, decision, by) {
   // status is NOT NULL on auto_found_educ_leads; a reset restores the finder's default 'new'.
   const status = decision === 'send' ? REMARK_SEND : decision === 'skip' ? REMARK_SKIP : 'new';
   const logged = decision === 'send' ? REMARK_SEND : decision === 'skip' ? REMARK_SKIP : null;
-  // Editable until the intro is actually sent (outreach_status 'started'); enrichment- and
+  // Editable until the intro is actually sent (a Gmail thread_id exists); enrichment- and
   // dispatch-stage 'Send intro' leads stay editable so a reviewer can still change/undo a decision.
   const rows = await q(
     `UPDATE public.auto_found_educ_leads SET status = $2, updated_at = now()
-       WHERE id = $1 AND coalesce(lower(btrim(outreach_status)), '') <> 'started' RETURNING id`,
+       WHERE id = $1 AND thread_id IS NULL RETURNING id`,
     [id, status]
   );
   if (!rows.length) return null;
