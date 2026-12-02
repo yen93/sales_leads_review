@@ -101,6 +101,18 @@ export async function getAlternateLeads() {
     []
   );
   const socMedIntroSent = Number(socMed[0] && socMed[0].sent) || 0;
+  // Social-media outreach outcomes from the scraped soc-med table, matched by email to any
+  // alternate lead: bounced (status '10A') and responded (status '8A').
+  const socMedOutcome = await q(
+    `SELECT
+       count(*) FILTER (WHERE status = '10A') AS bounced,
+       count(*) FILTER (WHERE status = '8A')  AS responded
+     FROM public.ai_scraped_soc_med_leads
+     WHERE email IN (SELECT email FROM public.alternate_leads)`,
+    []
+  );
+  const socMedBounced = Number(socMedOutcome[0] && socMedOutcome[0].bounced) || 0;
+  const socMedResponded = Number(socMedOutcome[0] && socMedOutcome[0].responded) || 0;
   const count = (f) => leads.filter(f).length;
   const total = leads.length;
   const pending = count((l) => l.review === 'pending');
@@ -112,7 +124,7 @@ export async function getAlternateLeads() {
     asOf: new Date().toISOString(),
     meta: { status: 'live', source: SRC },
     cards: {
-      total, pending, send, skip, bouncedCold, respondedCold, socMedIntroSent,
+      total, pending, send, skip, bouncedCold, respondedCold, socMedIntroSent, socMedResponded, socMedBounced,
       sendRate: decided > 0 ? Math.round((send / decided) * 1000) / 10 : null,
       pendingOrgs: new Set(pendingLeads.map((l) => l.org).filter(Boolean)).size,
       pendingCold: pendingLeads.filter((l) => l.leadType === 'cold').length,

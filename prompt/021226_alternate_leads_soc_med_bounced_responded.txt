@@ -1,0 +1,15 @@
+## main task:
+- create Bounced card and Responded card in the soc med cards section
+- see db_source_10A and db_source_8A
+
+**db_source_10A:**
+ai_scraped_soc_med_leads
+where email in (
+select email from alternate_leads
+) and status = '10A'
+
+**db_source_8A:**
+ai_scraped_soc_med_leads
+where email in (
+select email from alternate_leads
+) and status = '8A'

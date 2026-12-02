@@ -275,6 +275,10 @@
       var socMed = [
         { label: 'Soc med intro sent', value: numfmt(cc.socMedIntroSent), sub: 'scraped soc med intros',
           info: 'Scraped social-media lead records (ai_scraped_soc_med_leads) whose email belongs to a soc med alternate lead approved for the intro (lead_type = \'soc med\' AND status or sheet_remark = \'Send intro\').' },
+        { label: 'Responded', value: numfmt(cc.socMedResponded), sub: 'soc med leads who replied',
+          info: 'Scraped soc-med lead records marked responded (ai_scraped_soc_med_leads.status = \'8A\'), matched by email to any alternate_leads row.' },
+        { label: 'Bounced', value: numfmt(cc.socMedBounced), sub: 'soc med intros bounced',
+          info: 'Scraped soc-med lead records marked bounced (ai_scraped_soc_med_leads.status = \'10A\'), matched by email to any alternate_leads row.' },
       ];
       var groupHTML = function (list) { return '<div class="kpi-grid">' + list.map(kpiCard).join('') + '</div>'; };
       document.getElementById('kpis').innerHTML =

@@ -26,7 +26,7 @@ SCRIPTS
 ALTERNATE LEADS KPI CARDS (alternate_leads.html)
 - Grouped into three sections: "At a glance" (To review, For enrichment, For
   manual enrichment, For dispatch, Skipped, Send-intro rate), "Cold" (Cold intro
-  sent, Responded, Bounced), "Soc Med" (Soc med intro sent).
+  sent, Responded, Bounced), "Soc Med" (Soc med intro sent, Responded, Bounced).
 - For dispatch: approved 'Send intro' + email + email_1st_date_sent NULL +
   is_logged_for_dispatch false/null (all lead types).
 - Cold intro sent (was "Intro sent"): same base, lead_type 'cold',
@@ -36,6 +36,9 @@ ALTERNATE LEADS KPI CARDS (alternate_leads.html)
 - Soc med intro sent (display-only, server-computed cards.socMedIntroSent):
   count of ai_scraped_soc_med_leads whose email is a 'soc med' alternate lead
   with status OR sheet_remark = 'Send intro'.
+- Soc med Responded (8A) / Bounced (10A) (cards.socMedResponded /
+  socMedBounced): from ai_scraped_soc_med_leads, matched by email to ANY
+  alternate_leads row. Display-only.
 
 ALTERNATE LEADS ENRICHMENT (Hunter.io)
 - "Enrich" button shows only on the "For enrichment" view (status 'Send intro',
