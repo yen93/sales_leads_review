@@ -1,0 +1,6 @@
+## main task: update education_leads.html
+- create auto enrichment and manual enrichment features for the educ leads same as ref_proj
+- create the card, the button, the pop up enrichment page. all of the related features of the enrichment process in ref_proj
+
+**ref_proj:**
+alternate_leads.html

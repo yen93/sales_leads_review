@@ -9,6 +9,7 @@
 // org_name_norm), so a review written here is never overwritten.
 
 import { q, supabaseConfigured } from '../providers/supabase.js';
+import { findEmail, getHunterAccount, hunterConfigured } from '../providers/hunter.js';
 
 const SRC = 'Supabase → auto_found_educ_leads';
 export const REMARK_SEND = 'Send intro';
@@ -25,6 +26,8 @@ const SQL = `
     l.domain, l.category, l.sector, l.status,
     l.poc_firstname, l.poc_lastname, l.poc_role,
     l.poc_email, l.outreach_status, l.enrichment_date,
+    l.hunter_confidence, l.hunter_enrichment_datetime AS hunter_enriched_at,
+    l.manual_enrichment_datetime AS manual_enriched_at, l.manually_enriched_by,
     COALESCE(l.created_at, l.updated_at) AS found_at,
     rv.set_by AS reviewed_by, rv.created_at AS reviewed_at
   FROM public.auto_found_educ_leads l
@@ -57,6 +60,10 @@ function classify(r) {
     pocEmail: (r.poc_email || '').trim(),             // found by enrichment → mailable (For dispatch)
     outreachStatus: (r.outreach_status || '').trim(), // 'started' once the intro has been sent
     enrichmentDate: r.enrichment_date || null,
+    hunterConfidence: r.hunter_confidence == null ? null : Number(r.hunter_confidence), // Hunter score 0–100 when an email was found
+    hunterEnrichedAt: r.hunter_enriched_at || null,   // Hunter enrichment has run (email found or not)
+    manualEnrichedAt: r.manual_enriched_at || null,   // a reviewer manually added the email
+    manuallyEnrichedBy: r.manually_enriched_by || null,
     foundAt: r.found_at,
     review,                                           // pending | send | skip (tag, for pills)
     reviewedBy: r.reviewed_by || null,
@@ -109,4 +116,107 @@ export async function setEducationLeadReview(id, decision, by) {
     [id, logged, logged ? 'set' : 'reset', by]
   );
   return { id, review: decision || 'pending', reviewedBy: logged ? by : null, reviewedAt: logged ? new Date().toISOString() : null };
+}
+
+// Basic email shape check — authoritative validation for the manual-enrichment input.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export function isValidEmail(s) { return typeof s === 'string' && EMAIL_RE.test(s.trim()); }
+
+/**
+ * Manually set the contact email on a For-manual-enrichment lead (one Hunter
+ * couldn't find an address for). Writes poc_email IN PLACE plus who/when; only
+ * applies while the org is still approved and has no email, so it never
+ * overwrites an address that arrived meanwhile.
+ */
+export async function setEducationLeadManualEmail(id, email, by) {
+  const clean = String(email || '').trim();
+  if (!isValidEmail(clean)) return { error: 'invalid-email' };
+  const rows = await q(
+    `UPDATE public.auto_found_educ_leads
+        SET poc_email = $2, manual_enrichment_datetime = now(), manually_enriched_by = $3, updated_at = now()
+      WHERE id = $1 AND status = $4 AND poc_email IS NULL RETURNING id, manual_enrichment_datetime`,
+    [id, clean, by, REMARK_SEND]
+  );
+  if (!rows.length) return null;
+  return { id, pocEmail: clean, manualEnrichedAt: rows[0].manual_enrichment_datetime, manuallyEnrichedBy: by };
+}
+
+// ---------------------------------------------------------------------------
+// Hunter.io enrichment — the "Enrich" action on the For-enrichment bucket.
+// A lead is enrichable while it is approved (status 'Send intro') and has no
+// poc_email. Education rows carry a real domain, so we look the email up from
+// domain + person name (far more reliable than company name). Every lead Hunter
+// processes is stamped with hunter_enrichment_datetime — found or not — so it
+// leaves the For-enrichment queue and is never charged twice.
+// ---------------------------------------------------------------------------
+
+/** Remaining Hunter search credits (or { configured:false } when no key is set). */
+export async function getEducationEnrichCredits() {
+  if (!hunterConfigured()) return { configured: false };
+  const acct = await getHunterAccount();
+  return { configured: true, ...acct };
+}
+
+/**
+ * Enrich the given education lead ids via Hunter.io. Only ids still enrichable
+ * (status 'Send intro', no poc_email) are processed; the rest are ignored.
+ * Caps the batch at the remaining credit count.
+ */
+export async function enrichEducationLeads(ids, _by) {
+  const wanted = (Array.isArray(ids) ? ids : [])
+    .map((n) => Number(n))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  if (!wanted.length) return { results: [], processed: 0, credits: await getHunterAccount() };
+
+  const eligible = await q(
+    `SELECT id, org_name, domain, poc_firstname, poc_lastname
+       FROM public.auto_found_educ_leads
+      WHERE id = ANY($1::bigint[]) AND status = $2 AND poc_email IS NULL
+      ORDER BY COALESCE(created_at, updated_at) DESC, id DESC`,
+    [wanted, REMARK_SEND]
+  );
+  if (!eligible.length) return { results: [], processed: 0, credits: await getHunterAccount() };
+
+  const { remaining } = await getHunterAccount();
+  if (eligible.length > remaining) {
+    const err = new Error(
+      `You selected ${eligible.length} lead(s) but only ${remaining} Hunter credit(s) remain. Unselect at least ${eligible.length - remaining}.`
+    );
+    err.code = 'INSUFFICIENT_CREDITS';
+    throw err;
+  }
+
+  const results = [];
+  for (const lead of eligible) {
+    const firstName = (lead.poc_firstname || '').trim();
+    const lastName = (lead.poc_lastname || '').trim();
+    try {
+      // Without a person name Hunter can't search — stamp it (no credit spent) so
+      // it moves to manual enrichment.
+      if (!firstName && !lastName) {
+        await q(`UPDATE public.auto_found_educ_leads SET hunter_enrichment_datetime = now(), updated_at = now() WHERE id = $1 AND poc_email IS NULL`, [lead.id]);
+        results.push({ id: lead.id, found: false, email: null, score: null });
+        continue;
+      }
+      const { email, score } = await findEmail({ domain: (lead.domain || '').trim() || null, company: lead.org_name, firstName, lastName });
+      if (email) {
+        const rows = await q(
+          `UPDATE public.auto_found_educ_leads
+              SET poc_email = $2, hunter_confidence = $3, hunter_enrichment_datetime = now(), updated_at = now()
+            WHERE id = $1 AND poc_email IS NULL RETURNING id`,
+          [lead.id, email, score]
+        );
+        results.push({ id: lead.id, found: !!rows.length, email: rows.length ? email : null, score });
+      } else {
+        await q(`UPDATE public.auto_found_educ_leads SET hunter_enrichment_datetime = now(), updated_at = now() WHERE id = $1 AND poc_email IS NULL`, [lead.id]);
+        results.push({ id: lead.id, found: false, email: null, score: null });
+      }
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) throw err;
+      results.push({ id: lead.id, found: false, email: null, score: null, error: err.message });
+      if (err.status === 429) break;
+    }
+  }
+  const found = results.filter((r) => r.found).length;
+  return { results, processed: results.length, found, credits: await getHunterAccount() };
 }

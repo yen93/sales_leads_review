@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { authRouter, requireAuth, requireFullAccess } from './auth.js';
 import { canReviewAltLeads, canReviewEducLeads, canReviewInstaLeads } from './users.js';
 import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, enrichAlternateLeads, setAlternateLeadManualEmail } from './metrics/alternate-leads.js';
-import { getEducationLeads, setEducationLeadReview } from './metrics/education-leads.js';
+import { getEducationLeads, setEducationLeadReview, getEducationEnrichCredits, enrichEducationLeads, setEducationLeadManualEmail } from './metrics/education-leads.js';
 import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -153,6 +153,58 @@ sales.post('/education-leads/:id/review', async (req, res) => {
   } catch (err) {
     console.error('[sales:education-leads review]', err);
     res.status(502).json({ error: 'Failed to save the review.', detail: err.message });
+  }
+});
+
+// Manual enrichment — a reviewer types a contact email for an org Hunter couldn't
+// find one for. Writes poc_email + manually_enriched_by + manual_enrichment_datetime.
+sales.post('/education-leads/:id/manual-email', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich education leads.' });
+  }
+  const id = Number(req.params.id);
+  const email = req.body && req.body.email;
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid lead id.' });
+  try {
+    const out = await setEducationLeadManualEmail(id, email, req.user.email);
+    if (out && out.error === 'invalid-email') return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (!out) return res.status(404).json({ error: 'Lead not found, already has an email, or is no longer approved.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:education-leads manual-email]', err);
+    res.status(502).json({ error: 'Failed to save the email.', detail: err.message });
+  }
+});
+
+// Hunter.io enrichment for the education For-enrichment bucket.
+sales.get('/education-leads/enrich/credits', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich education leads.' });
+  }
+  try {
+    res.json(await getEducationEnrichCredits());
+  } catch (err) {
+    console.error('[sales:education-leads enrich credits]', err);
+    res.status(502).json({ error: 'Failed to read Hunter.io credits.', detail: err.message });
+  }
+});
+sales.post('/education-leads/enrich', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich education leads.' });
+  }
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids) || !ids.length) {
+    return res.status(400).json({ error: 'Provide a non-empty "ids" array of lead ids to enrich.' });
+  }
+  try {
+    const out = await enrichEducationLeads(ids, req.user.email);
+    res.json(out);
+  } catch (err) {
+    if (err.code === 'INSUFFICIENT_CREDITS') {
+      return res.status(400).json({ error: err.message, code: 'INSUFFICIENT_CREDITS' });
+    }
+    console.error('[sales:education-leads enrich]', err);
+    res.status(502).json({ error: 'Enrichment failed.', detail: err.message });
   }
 });
 

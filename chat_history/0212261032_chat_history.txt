@@ -1,0 +1,137 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Hunter.io enrichment (auto + manual) for Alternate Leads and Education
+Leads, KPI card regrouping, soc med cards, deploy wiring for the Hunter key
+================================================================================
+
+NOTE ON REDACTIONS: The user pointed at hunter_io_api_key.txt, which contains a
+live Hunter.io API key that was echoed in a tool result. It is redacted here as
+[REDACTED_HUNTER_API_KEY] and was never written into any project file.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_alternate_leads_enrichment.txt: add an Enrich button to
+alternate_leads.html (visible only on the For Enrichment card), a popup showing
+remaining Hunter.io credits with a "don't exceed" note, per-row checkboxes
+(ticked by default only up to remaining credits), a Proceed button, and write
+found emails back to the DB.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Explored the project (as_built, README, server/index.js, config, the alternate
+leads module and page). No Hunter integration existed; alternate_leads has no
+domain column, only org. Asked three design questions. Answers: add
+hunter_confidence and write ANY found email with its score; add
+hunter_enrichment_datetime stamped after Hunter processes a row whether or not
+an email is found; user has the key.
+
+--------------------------------------------------------------------------------
+USER:
+Mid-turn, pointed at hunter_io_api_key.txt.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the key file ([REDACTED_HUNTER_API_KEY]), noticed it was not gitignored and
+added patterns to .gitignore. Applied migration adding hunter_confidence and
+hunter_enrichment_datetime to alternate_leads. Built server/providers/hunter.js
+(account credits + email-finder), enrichAlternateLeads / credits functions,
+GET /api/sales/alternate-leads/enrich/credits and POST .../enrich, HUNTER_API_KEY
+in config and .env.example, and the Enrich button + modal in alternate_leads.html.
+Validated the key live (account read only): Free plan, 50 credits, 0 used. Did not
+run a live enrichment. Updated CLAUDE.md and as_built.txt.
+
+--------------------------------------------------------------------------------
+USER:
+Ran /dcp. Assistant saved 0212260823_chat_history.txt, confirmed docs and
+.gitignore, ran no git.
+
+--------------------------------------------------------------------------------
+USER:
+Said the hunter-io-api-key secret already exists in the claudegwscli-502400
+project.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+gcloud needed re-auth so the secret could not be verified from the shell. Added a
+clearly marked ONE-TIME block to deploy_updates.txt using
+--update-secrets "HUNTER_API_KEY=hunter-io-api-key:latest", with a commented
+secretAccessor grant if permissions fail. Updated the CLAUDE.md secret note.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_alternate_leads_manual_enrichment.txt: card for leads
+Hunter found no email for; actions = type an email manually or change decision to
+skip; new columns manual_enrichment_datetime and manually_enriched_by.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Applied migration for the two columns. Added setAlternateLeadManualEmail
+(validated email, in-place write guarded by status 'Send intro' AND email IS NULL),
+POST /api/sales/alternate-leads/:id/manual-email, a For manual enrichment card and
+view, an inline email input + Save on that view, and stage notes. Verified server
+syntax/imports. Updated as_built.txt.
+
+--------------------------------------------------------------------------------
+USER:
+/q: the cards only total 140 but the table has 145; give a query for the other 5.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read-only investigation. Live data showed 11 (not 5) rows in no queue card: soc
+med leads with legacy sheet_remark 'Send intro', is_processed, email present,
+logged for dispatch, not AI-verified. Responded/Bounced overlap other cards, which
+is where the "5" came from. Provided the complement query. No changes made.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_alternate_leads_soc_med_leads_sent_card.txt: rename
+Intro sent to Cold intro sent, add soc_med_intro_sent card, group cards into At a
+glance / Cold / Soc Med.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Confirmed the soc med count is 11. Added the server query (cards.socMedIntroSent),
+renamed the card, regrouped renderCards into three groups with group headings
+(#kpis is now a wrapper, new .kpi-group style). Updated as_built.txt.
+
+--------------------------------------------------------------------------------
+USER:
+/cm. Assistant noted the project has no .git of its own (repo root is
+C:/Users/Cloverly) and produced a single git commit command.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_alternate_leads_soc_med_bounced_responded.txt: Bounced
+and Responded cards in the Soc Med section from ai_scraped_soc_med_leads 10A/8A.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Added cards.socMedResponded / socMedBounced (email in alternate_leads, status
+8A/10A) and the two cards in the Soc Med group. Both currently 0 (soc-med watchers
+have not tagged any yet). Updated as_built.txt. A further /cm produced a commit
+command.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_educ_leads_enrichment.txt: same auto + manual enrichment
+for education_leads.html, using alternate_leads.html as the reference.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Studied education-leads.js and the auto_found_educ_leads schema (email column is
+poc_email; intro sent = outreach_status 'started'; has domain/website). Applied
+migration adding the four enrichment columns. findEmail now accepts a domain
+(preferred over company). Added getEducationEnrichCredits, enrichEducationLeads
+(name-less orgs are stamped without spending a credit), setEducationLeadManualEmail,
+three routes, and in education_leads.html the For enrichment / For manual
+enrichment cards and views, Enrich button + modal, inline manual email input and
+stage notes. Live data: 12 education leads ready to enrich (11 with domain), 0 in
+manual. Server verified; updated as_built.txt.
+
+--------------------------------------------------------------------------------
+USER:
+Ran /dcp. Assistant saved this file and finalised the docs.
+
+================================================================================
+END OF EXPORT
+================================================================================

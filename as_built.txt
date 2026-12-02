@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — sales_leads_review
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 ================================================================================
 
 SCRIPTS
@@ -17,7 +17,12 @@ SCRIPTS
   hunter_enrichment_datetime writes).
 - server/providers/hunter.js — Hunter.io client (getHunterAccount for remaining
   search credits, findEmail company+name→email/score). Needs HUNTER_API_KEY.
-- server/metrics/insta-leads.js, education-leads.js — same pattern.
+- server/metrics/insta-leads.js — same pattern.
+- server/metrics/education-leads.js — same pattern, PLUS Hunter enrichment:
+  getEducationEnrichCredits / enrichEducationLeads (domain+name→email, writes
+  poc_email + hunter_confidence + hunter_enrichment_datetime) and
+  setEducationLeadManualEmail (poc_email + manual_enrichment_datetime +
+  manually_enriched_by). Same auto+manual model as alternate_leads.
 - public/alternate_leads.html, insta_leads.html, education_leads.html — the three
   review pages (left-rail nav); app.js/app.css shared shell; login.html; index.html.
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
@@ -66,7 +71,26 @@ ALTERNATE LEADS MANUAL ENRICHMENT
   hunter_confidence int, hunter_enrichment_datetime timestamptz,
   manual_enrichment_datetime timestamptz, manually_enriched_by text.
 
+EDUCATION LEADS ENRICHMENT (Hunter.io)
+- Same auto + manual enrichment as alternate_leads, ported to education_leads.html
+  (email column is poc_email; intro-sent = outreach_status 'started').
+- "For enrichment" view = status 'Send intro', poc_email NULL,
+  hunter_enrichment_datetime NULL. "Enrich" button + Hunter modal; lookups use
+  the lead's domain (fallback org_name) + poc name. Found → poc_email +
+  hunter_confidence; not found → stamp only → moves to "For manual enrichment".
+- "For manual enrichment" view: inline email input (Save) or Skip. Writes
+  poc_email + manual_enrichment_datetime + manually_enriched_by in place.
+- Endpoints: GET /api/sales/education-leads/enrich/credits,
+  POST .../enrich {ids}, POST .../:id/manual-email {email}.
+- Same new 4 columns on public.auto_found_educ_leads (migration 2026-12-02).
+- providers/hunter.js findEmail now accepts a domain (preferred over company).
+
 EXTERNAL INTEGRATIONS
+- Hunter.io (https://api.hunter.io/v2) — REST API, account credits + email-finder;
+  used by Alternate and Education lead enrichment. Credential: HUNTER_API_KEY env
+  var; Secret Manager secret hunter-io-api-key (project claudegwscli-502400),
+  mapped onto the Cloud Run service by the one-time block in deploy_updates.txt.
+  Local key file hunter_io_api_key.txt is gitignored.
 - Supabase Postgres (project aivitcomiywiysrfwqxt) — pg pool; connection string in
   SUPABASE_DB_URL (Secret Manager).
 - Gmail SMTP — login-code emails; GMAIL_USER / GMAIL_APP_PASSWORD (Secret Manager).

@@ -51,10 +51,12 @@ export async function getHunterAccount() {
  * Returns { email: string|null, score: number|null }. A 2xx with a null email
  * means Hunter had no confident match (not an error).
  */
-export async function findEmail({ company, firstName, lastName }) {
+export async function findEmail({ domain, company, firstName, lastName }) {
   if (!hunterConfigured()) throw new Error('HUNTER_API_KEY is not set');
   const params = new URLSearchParams({ api_key: config.hunter.apiKey });
-  if (company) params.set('company', company);
+  // A real domain is the most reliable lookup key; fall back to the company name.
+  if (domain) params.set('domain', domain);
+  else if (company) params.set('company', company);
   if (firstName) params.set('first_name', firstName);
   if (lastName) params.set('last_name', lastName);
   const res = await fetch(`${BASE}/email-finder?${params.toString()}`);
