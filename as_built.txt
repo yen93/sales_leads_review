@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — sales_leads_review
-Last updated: 2026-12-02
+Last updated: 2026-12-02 (education dispatch/intro-sent fix)
 ================================================================================
 
 SCRIPTS
@@ -73,7 +73,14 @@ ALTERNATE LEADS MANUAL ENRICHMENT
 
 EDUCATION LEADS ENRICHMENT (Hunter.io)
 - Same auto + manual enrichment as alternate_leads, ported to education_leads.html
-  (email column is poc_email; intro-sent = outreach_status 'started').
+  (email column is poc_email).
+- Funnel rules (fixed 2026-12-02): Intro sent = thread_id IS NOT NULL (the review
+  edit lock uses the same test). For dispatch = status 'Send intro' AND poc_email
+  present AND outreach_status = 'send intro' (and not sent). outreach_status is NOT
+  written by this app for education; the external outreach pipeline / Gmail
+  watchers set it ('send intro' = queued; 1B/8A/10A = lifecycle codes after send).
+  Until something stamps 'send intro', For dispatch stays empty; enriched-but-
+  unqueued leads show in the main queue with an "Email found" note only.
 - "For enrichment" view = status 'Send intro', poc_email NULL,
   hunter_enrichment_datetime NULL. "Enrich" button + Hunter modal; lookups use
   the lead's domain (fallback org_name) + poc name. Found → poc_email +

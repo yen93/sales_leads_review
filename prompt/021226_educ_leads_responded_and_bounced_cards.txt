@@ -1,0 +1,7 @@
+## main task: update education_leads.html
+- add new_cards
+- get data from auto_found_educ_leads.outreach_status
+
+**new_cards:**
+1. responded
+2. bounced

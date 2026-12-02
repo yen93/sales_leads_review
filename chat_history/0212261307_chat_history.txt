@@ -1,0 +1,89 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Education leads dispatch / intro-sent fix, plus questions on which
+column the UI "Send intro" tag writes
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+/cm for the education Hunter enrichment changes. Assistant produced a single
+git commit command (feat(education-leads): Hunter auto + manual enrichment).
+
+--------------------------------------------------------------------------------
+USER:
+/q: what is the db query to return leads for dispatch in education_leads.html?
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read-only. For dispatch is computed in the browser (viewRows / computeCards),
+not in SQL. Translated it to SQL: POC present AND status 'Send intro' AND
+poc_email present AND outreach_status <> 'started'. Ran it live: 8 rows
+(Ascham, Claremont, CAIS, ISNSW, Heritage, AISWA, ISQ, Melbourne Metro).
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_educ_leads_fix_dispatch_and_sent.txt: fix for_dispatch
+and intro_sent. intro_sent = thread_id IS NOT NULL. for_dispatch = POC present,
+status 'send intro', poc_email present, outreach_status = 'send intro'.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Checked live data: 66 education rows, 8 with thread_id, 0 with outreach_status
+'started' or 'send intro', 58 NULL. The 8 sent leads carry outreach_status codes
+1B / 8A / 10A (set by the Gmail watcher routers), so the old introSent check
+('started') matched nothing and those 8 were wrongly in For dispatch.
+Flagged that enriched-but-unqueued leads (outreach_status NULL) would fall out of
+every card under the strict rule and asked how to define For dispatch. User
+answered by pointing back at the prompt file, i.e. implement the literal spec.
+
+Implemented:
+- server/metrics/education-leads.js: SELECT now includes thread_id; classify adds
+  threadId; setEducationLeadReview lock changed from outreach_status <> 'started'
+  to thread_id IS NULL.
+- public/education_leads.html: introSent = threadId present; new queued() =
+  outreach_status 'send intro'; For dispatch (view and card) requires
+  review send + email + queued; email-found-but-unqueued leads are not counted
+  in a card; card tooltips, stage note, comments and empty-state text updated.
+node --check passed. Live counts after the fix: Intro sent 8, For dispatch 0,
+email-not-yet-queued 0. Nothing committed or deployed.
+
+--------------------------------------------------------------------------------
+USER:
+/cm. Assistant produced: fix(education-leads): key intro-sent on thread_id and
+require outreach_status send intro for For dispatch; lock review once a thread
+exists.
+
+--------------------------------------------------------------------------------
+USER:
+/q: when a user tags a lead as "send intro" through the UI, which column is
+updated?
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read-only. Education: status = 'Send intro' + updated_at, plus an INSERT into
+auto_found_educ_leads_review_log. Alternate: status = 'Send intro' and
+sheet_remark = NULL, plus alternate_leads_review_log. Instagram is different: it
+writes outreach_status (insta_stories). Both writes are guarded so already-sent
+leads are not changed.
+
+--------------------------------------------------------------------------------
+USER:
+Asked whether outreach_status is not updated, and when a lead is then tagged
+as send intro.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Grepped the repo: nothing here ever writes auto_found_educ_leads.outreach_status;
+it is only read. For education it is owned by the external outreach pipeline /
+Gmail watcher edge functions (codes 1B/8A/10A today, 0 rows 'send intro').
+Consequence: with the strict rule, the For dispatch card stays 0 unless an
+external process stamps outreach_status = 'send intro'. Offered to scan the
+Supabase edge functions / cron jobs to confirm what sets it; no changes made.
+
+--------------------------------------------------------------------------------
+USER:
+/cm again, then /dcp (this export).
+
+================================================================================
+END OF EXPORT
+================================================================================

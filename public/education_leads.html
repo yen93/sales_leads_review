@@ -193,9 +193,15 @@
     function computeCards() {
       var all = allLeads();
       // sendAll = every lead approved for intro (Send intro tag OR already sent) — for the rate.
-      var c = { pending: 0, forEnrich: 0, forManual: 0, forDispatch: 0, sent: 0, skip: 0, sendAll: 0, skipAll: 0 };
+      var c = { pending: 0, forEnrich: 0, forManual: 0, forDispatch: 0, sent: 0, skip: 0, sendAll: 0, skipAll: 0, responded: 0, bounced: 0 };
       var regions = {}, oldest = null;
       all.forEach(function (l) {
+        // Post-send outreach outcomes carried on auto_found_educ_leads.outreach_status:
+        // '8A' = responded, '10A' = bounced (set by the outreach pipeline / Gmail watchers).
+        var os = (l.outreachStatus || '').trim().toLowerCase();
+        if (os === '8a') c.responded++;
+        else if (os === '10a') c.bounced++;
+
         if (l.review === 'send' || introSent(l)) c.sendAll++;
         else if (l.review === 'skip') c.skipAll++;
 
@@ -237,6 +243,10 @@
           info: 'Organisations tagged Send intro, with a contact email, that the outreach pipeline has queued to send (status = \'Send intro\' AND poc_email IS NOT NULL AND outreach_status = \'send intro\'). They wait on the automation, which sends the intro (creating a thread) and moves them to Intro sent.' },
         { label: 'Intro sent', value: numfmt(c.sent), view: 'sent', sub: 'intro emailed',
           info: 'Organisations where the intro has been sent — a Gmail thread exists (thread_id IS NOT NULL). Read-only; these have left the queue.' },
+        { label: 'Responded', value: numfmt(c.responded), sub: 'replied to the intro',
+          info: 'Organisations whose intro got a reply — outreach_status = \'8A\' on auto_found_educ_leads (set by the outreach pipeline after send). Display-only.' },
+        { label: 'Bounced', value: numfmt(c.bounced), sub: 'intro email bounced',
+          info: 'Organisations whose intro email bounced — outreach_status = \'10A\' on auto_found_educ_leads (set by the outreach pipeline after send). Display-only.' },
         { label: 'Skipped', value: numfmt(c.skip), view: 'skip', sub: 'not pursued',
           info: 'Organisations tagged Skip — not a fit.' },
         { label: 'Send-intro rate', value: c.sendRate == null ? '—' : c.sendRate + '%',
