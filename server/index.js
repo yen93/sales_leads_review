@@ -12,6 +12,7 @@ import { authRouter, requireAuth, requireFullAccess } from './auth.js';
 import { canReviewAltLeads, canReviewEducLeads, canReviewInstaLeads } from './users.js';
 import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, enrichAlternateLeads, setAlternateLeadManualEmail } from './metrics/alternate-leads.js';
 import { getEducationLeads, setEducationLeadReview, getEducationEnrichCredits, enrichEducationLeads, setEducationLeadManualEmail } from './metrics/education-leads.js';
+import { getEducationOutreach } from './metrics/education-outreach.js';
 import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -205,6 +206,19 @@ sales.post('/education-leads/enrich', async (req, res) => {
     }
     console.error('[sales:education-leads enrich]', err);
     res.status(502).json({ error: 'Enrichment failed.', detail: err.message });
+  }
+});
+
+// Manually-added education leads — the cold-outreach tracker shown under the
+// "Manually Added Leads" toggle on the Education Leads page. Read-only (plain
+// SELECTs of the manually_found_educ_leads + educ_processed_messages tables and
+// the status dictionary); no per-user tagging, so no review permission gate.
+sales.get('/education-outreach', async (_req, res) => {
+  try {
+    res.json(await getEducationOutreach());
+  } catch (err) {
+    console.error('[sales:education-outreach]', err);
+    res.status(502).json({ error: 'Failed to load education outreach from data source.', detail: err.message });
   }
 });
 

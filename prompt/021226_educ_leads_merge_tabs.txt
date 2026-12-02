@@ -1,0 +1,12 @@
+## main task: update ed_leads_new
+- tranfer manual_ed_leads to ed_leads_new. so we merge the 2 tabs. create toggle_sections to separate them
+
+**toggle_sections:**
+1. Automation Scraped Leads - ed_leads_new
+2. Manually Added Leads - manual_ed_leads
+
+**ed_leads_new:**
+https://sales-leads-review-659687081407.australia-southeast1.run.app/education_leads.html
+
+**manual_ed_leads:**
+https://dashboard-659687081407.australia-southeast1.run.app/education_outreach.html

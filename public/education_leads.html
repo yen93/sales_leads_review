@@ -7,9 +7,18 @@
   <link rel="stylesheet" href="app.css" />
   <style>
     .content { max-width: none; }
-    .al-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-    .al-toolbar .spacer { flex: 1; }
     .ctl-label { font-size: 12px; color: var(--text-muted); font-weight: 600; margin-right: 6px; }
+
+    /* Section toggle (Automation Scraped vs Manually Added) */
+    .el-sectionbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .el-sectionbar .spacer { flex: 1; }
+    .el-sectionbar .segmented button { font-size: 13.5px; }
+    .el-section[hidden] { display: none; }
+
+    .al-toolbar, .eo-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+    .al-toolbar .spacer, .eo-toolbar .spacer { flex: 1; }
+
+    /* Clickable KPI cards */
     .kpi-click { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
     .kpi-click:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 24px rgba(0,0,0,.12); }
     .kpi-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
@@ -17,6 +26,16 @@
     .kpi .label { display: inline-flex; align-items: center; gap: 4px; }
     .kpi { position: relative; }
     .kpi:hover, .kpi:focus-within { z-index: 2; }
+
+    /* ===== Manually Added Leads (outreach tracker) ===== */
+    .eo-filterchip { display: none; align-items: center; gap: 8px; margin: 2px 0 10px; }
+    .eo-filterchip.show { display: inline-flex; }
+    .eo-filterchip .pill { cursor: default; }
+    .eo-clear { background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .eo-clear:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ===== Automation Scraped Leads (review queue) ===== */
     .al-select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--text); cursor: pointer; min-width: 120px; }
     .al-select:hover { border-color: var(--accent); }
@@ -26,7 +45,6 @@
     .al-skip-row, .al-skip-row td { background: rgba(224, 62, 62, .13) !important; }
     .al-select.is-send { border-color: #17a673; color: #17a673; font-weight: 600; }
     .al-select.is-skip { border-color: #e03e3e; color: #e03e3e; font-weight: 600; }
-    .al-viewonly { font-size: 12px; color: var(--text-muted); }
     .al-note { font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px; }
     .al-queue-note { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-style: italic; }
     .al-link { font-size: 12px; color: var(--accent); text-decoration: none; }
@@ -104,78 +122,374 @@
   <div class="sales-layout">
     <aside class="subnav" id="salesNav"></aside>
     <main class="content">
-      <div class="toolbar al-toolbar">
+      <!-- Top-level section toggle -->
+      <div class="toolbar el-sectionbar">
         <strong>Education Leads</strong>
-        <span class="head-info" data-info="Elite K-12 schools and education associations the discovery finder scrapes automatically, shown once a point of contact has been found. Review each one and tag it 'Send intro' or 'Skip'. Replaces the 'Liv's Remark' column in the ai_scraped_educ_leads Google Sheet." data-src="Supabase → auto_found_educ_leads"></span>
+        <span class="head-info" data-info="Two education lead queues on one page. Switch sections with the toggle: Manually Added Leads is the cold-outreach tracker (schools & associations hand-loaded into the campaign); Automation Scraped Leads is the discovery-finder review queue." data-src="Supabase → manually_found_educ_leads + auto_found_educ_leads"></span>
         <div class="spacer"></div>
-        <span class="ctl-label">Show</span>
-        <div class="segmented" id="viewSeg">
-          <button type="button" class="active" data-view="queue">In queue</button>
-          <button type="button" data-view="pending">To review</button>
-          <button type="button" data-view="enrich">For enrichment</button>
-          <button type="button" data-view="manual">For manual</button>
-          <button type="button" data-view="dispatch">For dispatch</button>
-          <button type="button" data-view="sent">Intro sent</button>
-          <button type="button" data-view="responded">Responded</button>
-          <button type="button" data-view="bounced">Bounced</button>
-          <button type="button" data-view="skip">Skipped</button>
+        <div class="segmented" id="sectionSeg">
+          <button type="button" class="active" data-section="manual">Manually Added Leads</button>
+          <button type="button" data-section="scraped">Automation Scraped Leads</button>
         </div>
-        <span class="muted" id="elAsOf" style="font-size:13px"></span>
       </div>
 
-      <div class="section-head">
-        <span class="step">1</span><h2>At a glance</h2>
-        <span class="sub">Every scraped org with a contact found, oldest unreviewed first. Click a card to filter.</span>
-      </div>
-      <div class="kpi-grid" id="kpis"></div>
+      <!-- ===================== MANUALLY ADDED LEADS ===================== -->
+      <section class="el-section" id="sec-manual">
+        <div class="toolbar eo-toolbar">
+          <strong>Manually Added Leads</strong>
+          <span class="head-info" data-info="Cold-email outreach to Australian schools & education associations hand-loaded into the campaign. Each lead moves through a drafted → sent → responded workflow; this tracks delivery, replies and bounces. Read-only." data-src="Supabase → manually_found_educ_leads + educ_processed_messages (+ the status dictionary)"></span>
+          <div class="spacer"></div>
+          <span class="ctl-label">Segment</span>
+          <div class="segmented" id="mTypeSeg">
+            <button type="button" class="active" data-kind="all">All</button>
+            <button type="button" data-kind="school">Schools</button>
+            <button type="button" data-kind="association">Associations</button>
+          </div>
+          <span class="muted" id="mAsOf" style="font-size:13px"></span>
+        </div>
 
-      <div class="section-head">
-        <span class="step">2</span><h2>Leads</h2>
-        <span class="head-info" data-info="Scraped orgs in auto_found_educ_leads that have a point of contact (name/role) found. Tag each 'Send intro' or 'Skip' — the decision is saved to the lead's status. Liv, Julienne and James can tag; everyone else is view-only." data-src="Supabase → auto_found_educ_leads (+ reviewer from auto_found_educ_leads_review_log)"></span>
-        <div class="spacer"></div>
-        <button type="button" id="enrichBtn" class="al-enrich-btn" style="display:none">✦ Enrich leads</button>
-        <span class="muted" id="elCount" style="font-size:13px"></span>
-      </div>
-      <p class="al-note" id="elRoleNote"></p>
-      <div class="card col-12">
-        <div id="leadsRows"></div>
-      </div>
+        <div class="section-head">
+          <span class="step">1</span><h2>At a glance</h2>
+          <span class="sub">Click <strong>Responded</strong>, <strong>Bounced</strong> or <strong>Contacted</strong> to filter the leads table below</span>
+        </div>
+        <div class="kpi-grid" id="mKpis"></div>
+
+        <div class="section-head">
+          <span class="step">2</span><h2>How the campaign is converting</h2>
+        </div>
+        <div class="grid">
+          <div class="card col-7">
+            <div class="card-head">
+              <h3>Outreach funnel</h3>
+              <span class="head-info" data-info="Conversion through the campaign: every lead added → emails that reached the inbox (sent, not bounced) → leads that replied. The drop-off shows where to focus." data-src="Derived from manually_found_educ_leads + educ_processed_messages"></span>
+            </div>
+            <div class="chart-box" id="mFunnelBox"><canvas id="mFunnelCanvas"></canvas></div>
+          </div>
+          <div class="card col-5">
+            <div class="card-head">
+              <h3>Current status breakdown</h3>
+              <span class="head-info" data-info="Where every lead currently sits in the workflow (in-sequence, responded, bounced, etc.), from the status code on each lead." data-src="manually_found_educ_leads.status → status dictionary"></span>
+            </div>
+            <div class="chart-box" id="mStatusBox"><canvas id="mStatusCanvas"></canvas></div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <span class="step">3</span><h2>All leads</h2>
+          <span class="head-info" data-info="Every outreach lead with its workflow status, number of emails sent, last send date, and whether it responded or bounced. Search & sort any column." data-src="Supabase → manually_found_educ_leads (+ responded flag from educ_processed_messages)"></span>
+          <div class="spacer"></div>
+          <span class="muted" id="mCount" style="font-size:13px"></span>
+        </div>
+        <div class="eo-filterchip" id="mFilterChip">
+          <span class="muted" style="font-size:13px">Showing:</span>
+          <span class="pill pos" id="mFilterLabel"></span>
+          <button type="button" class="eo-clear" id="mClear">Clear filter</button>
+        </div>
+        <div class="card col-12">
+          <div id="mLeadsRows"></div>
+        </div>
+      </section>
+
+      <!-- ===================== AUTOMATION SCRAPED LEADS ===================== -->
+      <section class="el-section" id="sec-scraped" hidden>
+        <div class="toolbar al-toolbar">
+          <strong>Automation Scraped Leads</strong>
+          <span class="head-info" data-info="Elite K-12 schools and education associations the discovery finder scrapes automatically, shown once a point of contact has been found. Review each one and tag it 'Send intro' or 'Skip'. Replaces the 'Liv's Remark' column in the ai_scraped_educ_leads Google Sheet." data-src="Supabase → auto_found_educ_leads"></span>
+          <div class="spacer"></div>
+          <span class="ctl-label">Show</span>
+          <div class="segmented" id="sViewSeg">
+            <button type="button" class="active" data-view="queue">In queue</button>
+            <button type="button" data-view="pending">To review</button>
+            <button type="button" data-view="enrich">For enrichment</button>
+            <button type="button" data-view="manual">For manual</button>
+            <button type="button" data-view="dispatch">For dispatch</button>
+            <button type="button" data-view="sent">Intro sent</button>
+            <button type="button" data-view="responded">Responded</button>
+            <button type="button" data-view="bounced">Bounced</button>
+            <button type="button" data-view="skip">Skipped</button>
+          </div>
+          <span class="muted" id="sAsOf" style="font-size:13px"></span>
+        </div>
+
+        <div class="section-head">
+          <span class="step">1</span><h2>At a glance</h2>
+          <span class="sub">Every scraped org with a contact found, oldest unreviewed first. Click a card to filter.</span>
+        </div>
+        <div class="kpi-grid" id="sKpis"></div>
+
+        <div class="section-head">
+          <span class="step">2</span><h2>Leads</h2>
+          <span class="head-info" data-info="Scraped orgs in auto_found_educ_leads that have a point of contact (name/role) found. Tag each 'Send intro' or 'Skip' — the decision is saved to the lead's status. Liv, Julienne and James can tag; everyone else is view-only." data-src="Supabase → auto_found_educ_leads (+ reviewer from auto_found_educ_leads_review_log)"></span>
+          <div class="spacer"></div>
+          <button type="button" id="sEnrichBtn" class="al-enrich-btn" style="display:none">✦ Enrich leads</button>
+          <span class="muted" id="sCount" style="font-size:13px"></span>
+        </div>
+        <p class="al-note" id="sRoleNote"></p>
+        <div class="card col-12">
+          <div id="sLeadsRows"></div>
+        </div>
+      </section>
     </main>
   </div>
 
+  <script src="vendor/chart.umd.min.js"></script>
   <script src="app.js?v=25"></script>
+
+  <!-- ===================== MANUALLY ADDED LEADS ===================== -->
   <script>
-    var DATA = null;
-    var VIEW = 'queue';         // queue (intro not sent) | pending | enrich (Send intro, no email) | manual | dispatch (Send intro, email, queued) | sent (thread exists) | responded (8A) | bounced (10A) | skip
+  var Manual = (function () {
+    var DATA = null;        // full payload from /api/sales/education-outreach
+    var KIND = 'all';       // segment filter: all | school | association
+    var VIEW = 'all';       // card drill filter: all | responded | bounced | contacted
     var TABLE_STATE = {};
+    var loaded = false;
+
+    function numfmt(n) { return (n == null) ? '—' : fmt(n, 'count'); }
+    function pctfmt(n) { return (n == null) ? '—' : (n + '%'); }
+
+    function kindLeads() {
+      var ls = (DATA && DATA.leads) || [];
+      return KIND === 'all' ? ls : ls.filter(function (l) { return l.kind === KIND; });
+    }
+    function viewLeads(rows) {
+      if (VIEW === 'responded') return rows.filter(function (l) { return l.responded; });
+      if (VIEW === 'bounced')   return rows.filter(function (l) { return l.bounced; });
+      if (VIEW === 'contacted') return rows.filter(function (l) { return l.emailsSent >= 1; });
+      return rows;
+    }
+
+    function computeCards(leads) {
+      var total = leads.length;
+      var contacted = 0, delivered = 0, responded = 0, bounced = 0, inSeq = 0, emailSum = 0;
+      leads.forEach(function (l) {
+        if (l.emailsSent >= 1) { contacted++; emailSum += l.emailsSent; if (!l.bounced) delivered++; }
+        if (l.responded) responded++;
+        if (l.bounced) bounced++;
+        if (l.stage === 'in_sequence') inSeq++;
+      });
+      return {
+        total: total, contacted: contacted, delivered: delivered, responded: responded,
+        bounced: bounced, inSequence: inSeq,
+        replyRate: delivered > 0 ? Math.round((responded / delivered) * 1000) / 10 : null,
+        bounceRate: contacted > 0 ? Math.round((bounced / contacted) * 1000) / 10 : null,
+        contactedPct: total > 0 ? Math.round((contacted / total) * 1000) / 10 : null,
+        avgEmails: contacted > 0 ? Math.round((emailSum / contacted) * 10) / 10 : null,
+      };
+    }
+
+    function kpiCard(o) {
+      var active = o.view && o.view === VIEW;
+      var cls = 'kpi' + (o.view ? ' kpi-click' : '') + (active ? ' kpi-active' : '');
+      var dv = o.view ? ' data-view="' + o.view + '"' : '';
+      return '<div class="' + cls + '"' + dv + '>' +
+        '<div class="label">' + esc(o.label) + (o.info ? ' ' + infoTip(o.info, o.source || '') : '') + '</div>' +
+        '<div class="value">' + o.value + '</div>' +
+        (o.sub ? '<div class="kpi-sub">' + o.sub + '</div>' : '') +
+        '</div>';
+    }
+
+    function renderCards() {
+      var leads = kindLeads();
+      var c = computeCards(leads);
+      var full = (DATA && DATA.cards) || {};
+      var mix = (full.schools || 0) + ' schools · ' + (full.associations || 0) + ' associations';
+
+      var cards = [
+        { label: 'Total leads', value: numfmt(c.total), sub: KIND === 'all' ? mix : ('Segment: ' + KIND),
+          info: 'Education prospects found and loaded into the outreach campaign.' },
+        { label: 'Contacted', value: numfmt(c.contacted), sub: pctfmt(c.contactedPct) + ' of leads · click to view',
+          view: 'contacted', info: 'Leads that have been sent at least one email (initial + any follow-ups).' },
+        { label: 'Responded', value: numfmt(c.responded), sub: pctfmt(c.replyRate) + ' reply rate · click to view',
+          view: 'responded', info: 'Leads that replied — status "received a lead response" (8A), cross-checked against the inbox log (action=responded).' },
+        { label: 'Reply rate', value: pctfmt(c.replyRate), sub: 'replies ÷ delivered emails',
+          info: 'Responded leads as a share of leads whose email was delivered (sent and not bounced).' },
+        { label: 'Bounced', value: numfmt(c.bounced), sub: pctfmt(c.bounceRate) + ' of contacted · click to view',
+          view: 'bounced', info: 'Leads whose email bounced — status "Delivery has failed" (10A). Often an invalid address worth cleaning.' },
+      ];
+      document.getElementById('mKpis').innerHTML = cards.map(kpiCard).join('');
+      document.querySelectorAll('#mKpis .kpi-click').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var v = el.getAttribute('data-view');
+          VIEW = (VIEW === v) ? 'all' : v;
+          renderCards();
+          renderTable();
+          updateFilterChip();
+          if (VIEW !== 'all') {
+            document.getElementById('mLeadsRows').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      });
+    }
+
+    function updateFilterChip() {
+      var chip = document.getElementById('mFilterChip');
+      var label = document.getElementById('mFilterLabel');
+      var MAP = { responded: 'Responded leads', bounced: 'Bounced leads', contacted: 'Contacted leads' };
+      if (VIEW === 'all') { chip.classList.remove('show'); return; }
+      label.className = 'pill ' + (VIEW === 'bounced' ? 'neg' : VIEW === 'responded' ? 'pos' : 'partial');
+      label.textContent = MAP[VIEW] || VIEW;
+      chip.classList.add('show');
+    }
+
+    var FUNNEL_COLORS = ['#3b6ef0', '#7c5cff', '#17a673'];
+    function renderCharts() {
+      var leads = kindLeads();
+      var c = computeCards(leads);
+
+      var fLabels = ['Leads added', 'Emails delivered', 'Responses'];
+      var fValues = [c.total, c.delivered, c.responded];
+      if (fValues.every(function (v) { return !v; })) {
+        var fb = document.getElementById('mFunnelBox');
+        if (_charts['mFunnelCanvas']) { _charts['mFunnelCanvas'].destroy(); delete _charts['mFunnelCanvas']; }
+        fb.innerHTML = '<div class="muted" style="padding:40px;text-align:center">No leads in this segment.</div>';
+      } else {
+        if (!document.getElementById('mFunnelCanvas')) document.getElementById('mFunnelBox').innerHTML = '<canvas id="mFunnelCanvas"></canvas>';
+        barChart('mFunnelCanvas', fLabels, fValues, { horizontal: true, colors: FUNNEL_COLORS });
+      }
+
+      var STAGE_ORDER = [
+        ['in_sequence', 'In sequence'], ['responded', 'Responded'], ['bounced', 'Bounced'],
+        ['drafted', 'Drafted'], ['archived', 'Archived'], ['skipped', 'Skipped'],
+        ['deleted', 'Deleted'], ['other', 'Other'],
+      ];
+      var counts = {};
+      leads.forEach(function (l) { counts[l.stage] = (counts[l.stage] || 0) + 1; });
+      var items = STAGE_ORDER.filter(function (s) { return (counts[s[0]] || 0) > 0; })
+        .map(function (s) { return { label: s[1], value: counts[s[0]] }; });
+      if (!items.length) {
+        var sb = document.getElementById('mStatusBox');
+        if (_charts['mStatusCanvas']) { _charts['mStatusCanvas'].destroy(); delete _charts['mStatusCanvas']; }
+        sb.innerHTML = '<div class="muted" style="padding:40px;text-align:center">No leads in this segment.</div>';
+      } else {
+        if (!document.getElementById('mStatusCanvas')) document.getElementById('mStatusBox').innerHTML = '<canvas id="mStatusCanvas"></canvas>';
+        pieChart('mStatusCanvas', items);
+      }
+    }
+
+    function txt(v) { return (v === null || v === undefined || v === '') ? '—' : esc(String(v)); }
+    function typePill(v) {
+      if (v === 'school') return '<span class="pill partial">School</span>';
+      if (v === 'association') return '<span class="pill pos">Association</span>';
+      return '—';
+    }
+    function stagePill(v, row) {
+      var cls = row.stage === 'responded' ? 'pos'
+        : row.stage === 'bounced' ? 'neg'
+        : (row.stage === 'in_sequence' || row.stage === 'archived' || row.stage === 'skipped') ? 'partial' : '';
+      var label = row.stageLabel || v || '—';
+      var title = row.statusDesc ? (row.statusDesc + (row.statusCode ? ' (' + row.statusCode + ')' : '')) : '';
+      if (row.responded && row.respondedAt) title += (title ? ' · ' : '') + 'Replied ' + fmtDate(row.respondedAt);
+      return '<span class="pill ' + cls + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + '</span>';
+    }
+    function contactCell(v, row) {
+      var name = txt(row.name);
+      var role = row.role ? '<div class="muted" style="font-size:12px">' + esc(row.role) + '</div>' : '';
+      return name + role;
+    }
+    function emailCell(v) {
+      if (!v) return '—';
+      return '<a href="mailto:' + esc(v) + '">' + esc(v) + '</a>';
+    }
+
+    function renderTable() {
+      var rows = viewLeads(kindLeads());
+      renderSortableTable('mLeadsRows', rows, [
+        { key: 'account', label: 'Account', render: txt },
+        { key: 'name', label: 'Contact', render: contactCell, text: function (v, r) { return (r.name || '') + ' ' + (r.role || ''); } },
+        { key: 'email', label: 'Email', render: emailCell, text: function (v) { return v || ''; } },
+        { key: 'kind', label: 'Type', render: typePill, text: function (v) { return v || ''; } },
+        { key: 'stageLabel', label: 'Status', render: stagePill, text: function (v, r) { return (r.stageLabel || '') + ' ' + (r.statusDesc || '') + ' ' + (r.statusCode || ''); } },
+        { key: 'emailsSent', label: 'Emails sent', unit: 'count' },
+        { key: 'lastEmailSent', label: 'Last email sent', unit: 'date' },
+      ], {
+        searchPlaceholder: 'Search leads (account, contact, email, status)…',
+        sortKey: 'account', sortDir: 'asc',
+        pageSize: 15,
+        stateStore: TABLE_STATE,
+        emptyText: 'No leads match this filter.',
+        onCount: function (shown, total) {
+          var el = document.getElementById('mCount');
+          if (el) el.textContent = shown === total ? (total + ' leads') : (shown + ' of ' + total + ' leads');
+        },
+      });
+    }
+
+    function renderAll() {
+      renderCards();
+      renderCharts();
+      renderTable();
+      updateFilterChip();
+    }
+
+    function wireControls() {
+      document.querySelectorAll('#mTypeSeg button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          document.querySelectorAll('#mTypeSeg button').forEach(function (x) { x.classList.remove('active'); });
+          b.classList.add('active');
+          KIND = b.getAttribute('data-kind');
+          renderAll();
+        });
+      });
+      document.getElementById('mClear').addEventListener('click', function () {
+        VIEW = 'all'; renderCards(); renderTable(); updateFilterChip();
+      });
+    }
+
+    function loadData() {
+      fetchJSON('/api/sales/education-outreach').then(function (data) {
+        DATA = data;
+        var el = document.getElementById('mAsOf');
+        if (el) {
+          el.textContent = data.lastActivityAt
+            ? ('Last activity ' + fmtDate(data.lastActivityAt))
+            : (data.meta && data.meta.status === 'pending' ? 'Needs setup' : '');
+        }
+        if (data.meta && data.meta.status === 'pending') {
+          document.getElementById('mKpis').innerHTML =
+            '<div class="needs-setup" style="grid-column:1/-1"><strong>Needs setup</strong><span>' +
+            esc((data.meta && data.meta.note) || 'Data source not configured.') + '</span></div>';
+          return;
+        }
+        renderAll();
+      }).catch(function (err) {
+        console.error('[education outreach]', err);
+        document.getElementById('mKpis').innerHTML =
+          '<div class="needs-setup" style="grid-column:1/-1"><strong>Couldn’t load outreach data</strong><span>' +
+          esc(err.message) + '</span></div>';
+      });
+    }
+
+    return {
+      boot: function () { if (loaded) return; loaded = true; wireControls(); loadData(); },
+      onTheme: function () { if (DATA) renderCharts(); },
+    };
+  })();
+  </script>
+
+  <!-- ===================== AUTOMATION SCRAPED LEADS ===================== -->
+  <script>
+  var Scraped = (function () {
+    var DATA = null;
+    var VIEW = 'queue';         // queue | pending | enrich | manual | dispatch | sent | responded | bounced | skip
+    var TABLE_STATE = {};
+    var loaded = false;
 
     function numfmt(n) { return (n == null) ? '—' : fmt(n, 'count'); }
     function txt(v) { return (v === null || v === undefined || v === '') ? '—' : esc(String(v)); }
     function canReview() { return !!(DATA && DATA.canReview); }
 
-    // FUNNEL: approval tag is `status`='Send intro' (review==='send'); enrichment finds an email
-    // (poc_email); the pipeline queues it (outreach_status='send intro') → For dispatch; once the intro
-    // is sent a Gmail thread_id exists → Intro sent (outreach_status then holds a lifecycle code).
     function hasEmail(l) { return !!(l && l.pocEmail); }
-    // Intro sent = a Gmail thread exists (thread_id IS NOT NULL). outreach_status then carries a
-    // lifecycle code (1B/8A/10A…); it is NOT a 'started' flag.
     function introSent(l) { return !!(l && l.threadId); }
-    // Queued for dispatch = the outreach pipeline has flagged the lead ready to send (outreach_status = 'send intro').
     function queued(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === 'send intro'; }
-    // Post-send outreach outcomes carried on outreach_status: '8A' = responded, '10A' = bounced.
     function responded(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === '8a'; }
     function bounced(l) { return (l && (l.outreachStatus || '')).trim().toLowerCase() === '10a'; }
-    // Editable until the intro is actually sent; enrichment- and dispatch-stage leads stay editable.
     function editableRow(l) { return !introSent(l); }
-    // Hunter has already run on this lead (email found or not) — don't re-enrich (would re-spend a credit).
     function hunterEnriched(l) { return !!(l && l.hunterEnrichedAt); }
-    // Still needs Hunter: approved 'Send intro', no email, Hunter not yet run.
     function needsEnrich(l) { return !!(l && l.review === 'send') && !hasEmail(l) && !hunterEnriched(l); }
-    // Needs MANUAL enrichment: approved, no email, Hunter already ran (no address) and intro not sent.
     function needsManualEnrich(l) { return !!(l && l.review === 'send') && !hasEmail(l) && hunterEnriched(l) && !introSent(l); }
 
     function allLeads() { return (DATA && DATA.leads) || []; }
-    function activeLeads() { return allLeads().filter(function (l) { return !introSent(l); }); }   // the queue
+    function activeLeads() { return allLeads().filter(function (l) { return !introSent(l); }); }
     function viewRows() {
       if (VIEW === 'sent') return allLeads().filter(introSent);
       if (VIEW === 'responded') return allLeads().filter(responded);
@@ -199,7 +513,6 @@
 
     function computeCards() {
       var all = allLeads();
-      // sendAll = every lead approved for intro (Send intro tag OR already sent) — for the rate.
       var c = { pending: 0, forEnrich: 0, forManual: 0, forDispatch: 0, sent: 0, skip: 0, sendAll: 0, skipAll: 0, responded: 0, bounced: 0 };
       var regions = {}, oldest = null;
       all.forEach(function (l) {
@@ -209,17 +522,15 @@
         if (l.review === 'send' || introSent(l)) c.sendAll++;
         else if (l.review === 'skip') c.skipAll++;
 
-        if (introSent(l)) { c.sent++; return; }                        // thread_id present — intro sent
+        if (introSent(l)) { c.sent++; return; }
         if (l.review === 'skip') { c.skip++; return; }
-        if (l.review === 'send') {                                      // approved → enrichment funnel
+        if (l.review === 'send') {
           if (!hasEmail(l)) {
-            if (hunterEnriched(l)) c.forManual++;                      // Hunter ran, no email → manual
-            else c.forEnrich++;                                        // awaiting Hunter
+            if (hunterEnriched(l)) c.forManual++;
+            else c.forEnrich++;
           } else if (queued(l)) {
-            c.forDispatch++;                                           // email + queued (outreach_status 'send intro') → dispatch
+            c.forDispatch++;
           }
-          // email found but not yet queued for dispatch: not counted here — the outreach
-          // pipeline flags it ('send intro') to move it into For dispatch.
           return;
         }
         c.pending++;
@@ -257,8 +568,8 @@
           sub: c.decided ? (numfmt(c.sendAll) + ' of ' + numfmt(c.decided) + ' reviewed') : 'of reviewed leads',
           info: 'All Send intro (incl. already sent) ÷ (all Send intro + all Skipped), across every reviewed org. A low rate may mean the finder is surfacing the wrong organisations.' },
       ];
-      document.getElementById('kpis').innerHTML = cards.map(kpiCard).join('');
-      document.querySelectorAll('#kpis .kpi-click').forEach(function (el) {
+      document.getElementById('sKpis').innerHTML = cards.map(kpiCard).join('');
+      document.querySelectorAll('#sKpis .kpi-click').forEach(function (el) {
         el.addEventListener('click', function () {
           var v = el.getAttribute('data-view');
           setView(VIEW === v ? 'queue' : v);
@@ -268,17 +579,15 @@
 
     function setView(v) {
       VIEW = v;
-      document.querySelectorAll('#viewSeg button').forEach(function (b) {
+      document.querySelectorAll('#sViewSeg button').forEach(function (b) {
         b.classList.toggle('active', b.getAttribute('data-view') === v);
       });
       updateEnrichBtn();
       renderCards(); renderTable();
     }
 
-    // The Enrich button only shows on the For-enrichment view, for taggers, when
-    // there's something to enrich.
     function updateEnrichBtn() {
-      var btn = document.getElementById('enrichBtn');
+      var btn = document.getElementById('sEnrichBtn');
       if (!btn) return;
       var n = allLeads().filter(needsEnrich).length;
       var show = VIEW === 'enrich' && canReview() && n > 0;
@@ -292,7 +601,6 @@
       var who = row.reviewedBy ? ' title="' + esc('By ' + row.reviewedBy + (row.reviewedAt ? ' · ' + fmtDate(row.reviewedAt) : '')) + '"' : '';
       return '<span class="pill ' + cls + '"' + who + '>' + esc(reviewLabel(r)) + '</span>';
     }
-    // Which funnel stage the lead is at (mirrors the cards).
     function stageNote(row) {
       if (introSent(row)) return '<div class="al-queue-note">✓ Intro sent' + (row.outreachStatus ? ' — outreach ' + esc(row.outreachStatus) : '') + '</div>';
       if (row.review === 'send') {
@@ -307,8 +615,6 @@
       }
       return '';
     }
-    // Inline "type the email by hand" action — only on the For-manual-enrichment
-    // view, for leads Hunter couldn't find an address for, for taggers.
     function manualEmailCell(row) {
       if (VIEW !== 'manual' || !needsManualEnrich(row) || !canReview()) return '';
       return '<div class="al-manual">' +
@@ -316,7 +622,6 @@
         '<button type="button" class="al-manual-save" data-id="' + row.id + '">Save</button></div>';
     }
     function decisionCell(v, row) {
-      // Read-only once the intro is sent; enrichment- and dispatch-stage leads stay editable.
       if (!editableRow(row)) return reviewPill(row.review, row) + stageNote(row);
       if (!canReview()) return reviewPill(row.review, row) + stageNote(row);
       var sel = row.review === 'send' ? 'send' : row.review === 'skip' ? 'skip' : '';
@@ -349,7 +654,7 @@
 
     function renderTable() {
       var rows = viewRows();
-      renderSortableTable('leadsRows', rows, [
+      renderSortableTable('sLeadsRows', rows, [
         { key: 'review', label: 'Decision', render: decisionCell, text: function (v, r) { return reviewLabel(r.review); } },
         { key: 'org', label: 'Organisation', render: orgCell, text: function (v, r) { return (r.org || '') + ' ' + (r.domain || ''); } },
         { key: 'pocName', label: 'Contact', render: contactCell, text: function (v, r) { return (r.pocName || '') + ' ' + (r.pocEmail || ''); } },
@@ -374,15 +679,13 @@
           : VIEW === 'bounced' ? 'No bounces — no orgs with outreach_status 10A.'
           : 'No leads match this filter.',
         onCount: function (shown, total) {
-          var el = document.getElementById('elCount');
+          var el = document.getElementById('sCount');
           if (el) el.textContent = shown === total ? (total + ' leads') : (shown + ' of ' + total + ' leads');
         },
       });
     }
 
     function onDecision(sel) {
-      // id comes back from Postgres as a bigint STRING, so compare as strings
-      // (and send the string in the URL — the server coerces it with Number()).
       var id = sel.getAttribute('data-id'), val = sel.value || null;
       var row = DATA.leads.filter(function (l) { return String(l.id) === id; })[0];
       if (!row) return;
@@ -398,7 +701,6 @@
       });
     }
 
-    // Save a manually-typed email for a For-manual-enrichment lead.
     function onManualSave(btn) {
       var id = btn.getAttribute('data-id');
       var input = document.querySelector('.al-manual-input[data-id="' + id + '"]');
@@ -447,7 +749,7 @@
     }
 
     function closeEnrichModal() {
-      var ov = document.getElementById('enrichOverlay');
+      var ov = document.getElementById('sEnrichOverlay');
       if (ov) ov.remove();
       document.removeEventListener('keydown', onEnrichKey);
     }
@@ -472,10 +774,10 @@
     }
 
     function renderEnrichModal() {
-      var ov = document.getElementById('enrichOverlay');
+      var ov = document.getElementById('sEnrichOverlay');
       if (!ov) {
         ov = document.createElement('div');
-        ov.id = 'enrichOverlay'; ov.className = 'al-modal-overlay';
+        ov.id = 'sEnrichOverlay'; ov.className = 'al-modal-overlay';
         document.body.appendChild(ov);
         document.addEventListener('keydown', onEnrichKey);
         ov.addEventListener('click', function (e) { if (e.target === ov && ENRICH.phase !== 'running') closeEnrichModal(); });
@@ -562,44 +864,72 @@
     function loadData() {
       fetchJSON('/api/sales/education-leads').then(function (data) {
         DATA = data;
-        var note = document.getElementById('elRoleNote');
+        var note = document.getElementById('sRoleNote');
         note.textContent = data.canReview
           ? 'Choose Send intro or Skip in the Decision column — it saves instantly. Pick "— choose —" to undo.'
           : 'View only — only Liv, Julienne and James can tag leads.';
-        document.getElementById('elAsOf').textContent = data.meta && data.meta.status === 'pending' ? 'Needs setup' : '';
+        document.getElementById('sAsOf').textContent = data.meta && data.meta.status === 'pending' ? 'Needs setup' : '';
         if (data.meta && data.meta.status === 'pending') {
-          document.getElementById('kpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Needs setup</strong><span>' +
+          document.getElementById('sKpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Needs setup</strong><span>' +
             esc(data.meta.note || 'Data source not configured.') + '</span></div>';
           return;
         }
         renderCards(); renderTable(); updateEnrichBtn();
       }).catch(function (err) {
-        document.getElementById('kpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Couldn’t load education leads</strong><span>' +
+        document.getElementById('sKpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Couldn’t load education leads</strong><span>' +
           esc(err.message) + '</span></div>';
       });
     }
 
-    initPage('sales');
-    renderSalesSidebar('educ-leads');
-    fillHeadInfo();
-    if (currentUser()) {
-      document.querySelectorAll('#viewSeg button').forEach(function (b) {
+    function wireControls() {
+      document.querySelectorAll('#sViewSeg button').forEach(function (b) {
         b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
       });
-      document.getElementById('leadsRows').addEventListener('change', function (e) {
+      document.getElementById('sLeadsRows').addEventListener('change', function (e) {
         if (e.target && e.target.classList.contains('al-select')) onDecision(e.target);
       });
-      document.getElementById('leadsRows').addEventListener('click', function (e) {
+      document.getElementById('sLeadsRows').addEventListener('click', function (e) {
         if (e.target && e.target.classList.contains('al-manual-save')) onManualSave(e.target);
       });
-      document.getElementById('leadsRows').addEventListener('keydown', function (e) {
+      document.getElementById('sLeadsRows').addEventListener('keydown', function (e) {
         if (e.target && e.target.classList.contains('al-manual-input') && e.key === 'Enter') {
           var btn = document.querySelector('.al-manual-save[data-id="' + e.target.getAttribute('data-id') + '"]');
           if (btn) onManualSave(btn);
         }
       });
-      document.getElementById('enrichBtn').addEventListener('click', openEnrichModal);
-      loadData();
+      document.getElementById('sEnrichBtn').addEventListener('click', openEnrichModal);
+    }
+
+    return {
+      boot: function () { if (loaded) return; loaded = true; wireControls(); loadData(); },
+    };
+  })();
+  </script>
+
+  <!-- ===================== SHARED PAGE WIRING ===================== -->
+  <script>
+    initPage('sales');
+    renderSalesSidebar('educ-leads');
+    fillHeadInfo();
+    window.onThemeChange = function () { Manual.onTheme(); };
+
+    function showSection(which) {
+      document.getElementById('sec-manual').hidden = (which !== 'manual');
+      document.getElementById('sec-scraped').hidden = (which !== 'scraped');
+      document.querySelectorAll('#sectionSeg button').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-section') === which);
+      });
+      // Boot each section the first time it's shown (its charts size correctly
+      // only while visible); boot() is a no-op after the first call.
+      if (which === 'manual') Manual.boot();
+      else Scraped.boot();
+    }
+
+    if (currentUser()) {
+      document.querySelectorAll('#sectionSeg button').forEach(function (b) {
+        b.addEventListener('click', function () { showSection(b.getAttribute('data-section')); });
+      });
+      showSection('manual');   // default section
     }
   </script>
 </body>
