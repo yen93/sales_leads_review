@@ -12,7 +12,7 @@ import { authRouter, requireAuth, requireFullAccess } from './auth.js';
 import { canReviewAltLeads, canReviewEducLeads, canReviewInstaLeads } from './users.js';
 import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, enrichAlternateLeads, setAlternateLeadManualEmail } from './metrics/alternate-leads.js';
 import { getEducationLeads, setEducationLeadReview, getEducationEnrichCredits, enrichEducationLeads, setEducationLeadManualEmail } from './metrics/education-leads.js';
-import { getEducationOutreach, addManualEducationLead } from './metrics/education-outreach.js';
+import { getEducationOutreach, addManualEducationLead, updateManualEducationLead, deleteManualEducationLead } from './metrics/education-outreach.js';
 import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -36,6 +36,25 @@ app.use('/api', authRouter);
 const sales = express.Router();
 sales.use(requireAuth);
 sales.use(requireFullAccess); // restricted (partner) users can't read sales data
+
+// Map a manual education-lead validation/config error code to a response. Returns
+// the sent response (truthy) when it handled `out`, or null when there's no error
+// code to handle (success, or a null = "not found / not fresh" the caller maps).
+function manualLeadError(res, out) {
+  const MSG = {
+    'missing-account': 'Enter the school or association name.',
+    'invalid-kind': 'Choose School or Association.',
+    'missing-firstname': 'Enter the contact first name.',
+    'missing-lastname': 'Enter the contact last name.',
+    'missing-role': 'Enter the contact role.',
+    'missing-email': 'Enter the contact email.',
+    'invalid-email': 'Enter a valid email address.',
+  };
+  if (!out || !out.error) return null;
+  if (out.error === 'not-configured') return res.status(503).json({ error: 'Data source not configured.' });
+  if (MSG[out.error]) return res.status(400).json({ error: MSG[out.error] });
+  return res.status(400).json({ error: 'Invalid lead details.' });
+}
 
 function validateReview(req, res) {
   const id = Number(req.params.id);
@@ -230,18 +249,45 @@ sales.post('/education-outreach/leads', async (req, res) => {
   }
   try {
     const out = await addManualEducationLead(req.body || {});
-    if (out && out.error === 'missing-account') return res.status(400).json({ error: 'Enter the school or association name.' });
-    if (out && out.error === 'invalid-kind') return res.status(400).json({ error: 'Choose School or Association.' });
-    if (out && out.error === 'missing-firstname') return res.status(400).json({ error: 'Enter the contact first name.' });
-    if (out && out.error === 'missing-lastname') return res.status(400).json({ error: 'Enter the contact last name.' });
-    if (out && out.error === 'missing-role') return res.status(400).json({ error: 'Enter the contact role.' });
-    if (out && out.error === 'missing-email') return res.status(400).json({ error: 'Enter the contact email.' });
-    if (out && out.error === 'invalid-email') return res.status(400).json({ error: 'Enter a valid email address.' });
-    if (out && out.error === 'not-configured') return res.status(503).json({ error: 'Data source not configured.' });
+    const bad = manualLeadError(res, out);
+    if (bad) return bad;
     res.json(out);
   } catch (err) {
     console.error('[sales:education-outreach add]', err);
     res.status(502).json({ error: 'Failed to add the lead.', detail: err.message });
+  }
+});
+sales.put('/education-outreach/leads/:id', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can edit education leads.' });
+  }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid lead id.' });
+  try {
+    const out = await updateManualEducationLead(id, req.body || {});
+    const bad = manualLeadError(res, out);
+    if (bad) return bad;
+    if (!out) return res.status(409).json({ error: 'This lead can no longer be edited — the outreach pipeline has already started it.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:education-outreach update]', err);
+    res.status(502).json({ error: 'Failed to update the lead.', detail: err.message });
+  }
+});
+sales.delete('/education-outreach/leads/:id', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can delete education leads.' });
+  }
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid lead id.' });
+  try {
+    const out = await deleteManualEducationLead(id);
+    if (out && out.error === 'not-configured') return res.status(503).json({ error: 'Data source not configured.' });
+    if (!out) return res.status(409).json({ error: 'This lead can no longer be deleted — the outreach pipeline has already started it.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:education-outreach delete]', err);
+    res.status(502).json({ error: 'Failed to delete the lead.', detail: err.message });
   }
 });
 

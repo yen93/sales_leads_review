@@ -45,6 +45,13 @@
     .eo-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
     @media (max-width: 520px) { .eo-form-grid { grid-template-columns: 1fr; } }
 
+    /* Per-row Edit / Delete actions (For-dispatch view) */
+    .eo-rowacts { display: flex; gap: 6px; white-space: nowrap; }
+    .eo-act { font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+    .eo-act:hover { border-color: var(--accent); color: var(--accent); }
+    .eo-act.danger:hover { border-color: var(--neg); color: var(--neg); }
+
     /* ===== Automation Scraped Leads (review queue) ===== */
     .al-select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--surface); color: var(--text); cursor: pointer; min-width: 120px; }
@@ -263,6 +270,7 @@
       return KIND === 'all' ? ls : ls.filter(function (l) { return l.kind === KIND; });
     }
     function viewLeads(rows) {
+      if (VIEW === 'dispatch')  return rows.filter(function (l) { return l.forDispatch; });
       if (VIEW === 'responded') return rows.filter(function (l) { return l.responded; });
       if (VIEW === 'bounced')   return rows.filter(function (l) { return l.bounced; });
       if (VIEW === 'contacted') return rows.filter(function (l) { return l.emailsSent >= 1; });
@@ -271,15 +279,16 @@
 
     function computeCards(leads) {
       var total = leads.length;
-      var contacted = 0, delivered = 0, responded = 0, bounced = 0, inSeq = 0, emailSum = 0;
+      var forDispatch = 0, contacted = 0, delivered = 0, responded = 0, bounced = 0, inSeq = 0, emailSum = 0;
       leads.forEach(function (l) {
+        if (l.forDispatch) forDispatch++;
         if (l.emailsSent >= 1) { contacted++; emailSum += l.emailsSent; if (!l.bounced) delivered++; }
         if (l.responded) responded++;
         if (l.bounced) bounced++;
         if (l.stage === 'in_sequence') inSeq++;
       });
       return {
-        total: total, contacted: contacted, delivered: delivered, responded: responded,
+        total: total, forDispatch: forDispatch, contacted: contacted, delivered: delivered, responded: responded,
         bounced: bounced, inSequence: inSeq,
         replyRate: delivered > 0 ? Math.round((responded / delivered) * 1000) / 10 : null,
         bounceRate: contacted > 0 ? Math.round((bounced / contacted) * 1000) / 10 : null,
@@ -308,6 +317,8 @@
       var cards = [
         { label: 'Total leads', value: numfmt(c.total), sub: KIND === 'all' ? mix : ('Segment: ' + KIND),
           info: 'Education prospects found and loaded into the outreach campaign.' },
+        { label: 'For dispatch', value: numfmt(c.forDispatch), sub: 'just added · awaiting first email · click to view',
+          view: 'dispatch', info: 'Leads you have hand-added that the outreach pipeline hasn\'t emailed yet (no status code). It drafts and sends the first email automatically; until then you can edit or delete them here.' },
         { label: 'Contacted', value: numfmt(c.contacted), sub: pctfmt(c.contactedPct) + ' of leads · click to view',
           view: 'contacted', info: 'Leads that have been sent at least one email (initial + any follow-ups).' },
         { label: 'Responded', value: numfmt(c.responded), sub: pctfmt(c.replyRate) + ' reply rate · click to view',
@@ -335,7 +346,7 @@
     function updateFilterChip() {
       var chip = document.getElementById('mFilterChip');
       var label = document.getElementById('mFilterLabel');
-      var MAP = { responded: 'Responded leads', bounced: 'Bounced leads', contacted: 'Contacted leads' };
+      var MAP = { dispatch: 'For dispatch (just added)', responded: 'Responded leads', bounced: 'Bounced leads', contacted: 'Contacted leads' };
       if (VIEW === 'all') { chip.classList.remove('show'); return; }
       label.className = 'pill ' + (VIEW === 'bounced' ? 'neg' : VIEW === 'responded' ? 'pos' : 'partial');
       label.textContent = MAP[VIEW] || VIEW;
@@ -359,7 +370,7 @@
       }
 
       var STAGE_ORDER = [
-        ['in_sequence', 'In sequence'], ['responded', 'Responded'], ['bounced', 'Bounced'],
+        ['for_dispatch', 'For dispatch'], ['in_sequence', 'In sequence'], ['responded', 'Responded'], ['bounced', 'Bounced'],
         ['drafted', 'Drafted'], ['archived', 'Archived'], ['skipped', 'Skipped'],
         ['deleted', 'Deleted'], ['other', 'Other'],
       ];
@@ -386,7 +397,7 @@
     function stagePill(v, row) {
       var cls = row.stage === 'responded' ? 'pos'
         : row.stage === 'bounced' ? 'neg'
-        : (row.stage === 'in_sequence' || row.stage === 'archived' || row.stage === 'skipped') ? 'partial' : '';
+        : (row.stage === 'in_sequence' || row.stage === 'archived' || row.stage === 'skipped' || row.stage === 'for_dispatch') ? 'partial' : '';
       var label = row.stageLabel || v || '—';
       var title = row.statusDesc ? (row.statusDesc + (row.statusCode ? ' (' + row.statusCode + ')' : '')) : '';
       if (row.responded && row.respondedAt) title += (title ? ' · ' : '') + 'Replied ' + fmtDate(row.respondedAt);
@@ -402,9 +413,16 @@
       return '<a href="mailto:' + esc(v) + '">' + esc(v) + '</a>';
     }
 
+    function actionsCell(v, row) {
+      if (!row.forDispatch || !canReview()) return '—';
+      return '<div class="eo-rowacts">' +
+        '<button type="button" class="eo-act" data-act="edit" data-id="' + row.id + '">Edit</button>' +
+        '<button type="button" class="eo-act danger" data-act="del" data-id="' + row.id + '">Delete</button></div>';
+    }
+
     function renderTable() {
       var rows = viewLeads(kindLeads());
-      renderSortableTable('mLeadsRows', rows, [
+      var cols = [
         { key: 'account', label: 'Account', render: txt },
         { key: 'name', label: 'Contact', render: contactCell, text: function (v, r) { return (r.name || '') + ' ' + (r.role || ''); } },
         { key: 'email', label: 'Email', render: emailCell, text: function (v) { return v || ''; } },
@@ -412,7 +430,12 @@
         { key: 'stageLabel', label: 'Status', render: stagePill, text: function (v, r) { return (r.stageLabel || '') + ' ' + (r.statusDesc || '') + ' ' + (r.statusCode || ''); } },
         { key: 'emailsSent', label: 'Emails sent', unit: 'count' },
         { key: 'lastEmailSent', label: 'Last email sent', unit: 'date' },
-      ], {
+      ];
+      // In the For-dispatch view, reviewers get per-row Edit / Delete actions.
+      if (VIEW === 'dispatch' && canReview()) {
+        cols.push({ key: 'actions', label: 'Actions', render: actionsCell, text: function () { return ''; } });
+      }
+      renderSortableTable('mLeadsRows', rows, cols, {
         searchPlaceholder: 'Search leads (account, contact, email, status)…',
         sortKey: 'account', sortDir: 'asc',
         pageSize: 15,
@@ -433,9 +456,14 @@
       updateAddBtn();
     }
 
-    // ----- Input new leads -------------------------------------------------
-    var ADD = { count: 0 };
+    // ----- Input new leads / edit / delete ---------------------------------
+    var ADD = { count: 0, editId: null };
     function canReview() { return !!(DATA && DATA.canReview); }
+    function leadById(id) {
+      var ls = (DATA && DATA.leads) || [];
+      for (var i = 0; i < ls.length; i++) { if (String(ls[i].id) === String(id)) return ls[i]; }
+      return null;
+    }
     function updateAddBtn() {
       var btn = document.getElementById('mAddBtn');
       if (btn) btn.style.display = canReview() ? 'inline-flex' : 'none';
@@ -458,16 +486,22 @@
       document.removeEventListener('keydown', onAddKey);
     }
 
-    function openAddModal() {
+    function openAddModal() { openLeadModal(null); }
+
+    function openLeadModal(lead) {
       if (!canReview() || document.getElementById('mAddOverlay')) return;
+      var editing = !!lead;
       ADD.count = 0;
+      ADD.editId = editing ? lead.id : null;
       var ov = document.createElement('div');
       ov.id = 'mAddOverlay'; ov.className = 'al-modal-overlay';
       ov.innerHTML = '<div class="al-modal" role="dialog" aria-modal="true">' +
-        '<div class="al-modal-head"><h3>Input new education leads</h3>' +
+        '<div class="al-modal-head"><h3>' + (editing ? 'Edit lead' : 'Input new education leads') + '</h3>' +
           '<button type="button" class="close" data-act="close" aria-label="Close">×</button></div>' +
         '<div class="al-modal-body">' +
-          '<p class="al-modal-msg" style="padding:10px 0 14px">Hand-add a school or association to the outreach campaign. The pipeline drafts and sends the first email automatically. All fields are required.</p>' +
+          '<p class="al-modal-msg" style="padding:10px 0 14px">' + (editing
+            ? 'Update this hand-added lead. You can edit it only until the outreach pipeline sends the first email. All fields are required.'
+            : 'Hand-add a school or association to the outreach campaign. The pipeline drafts and sends the first email automatically. All fields are required.') + '</p>' +
           '<form id="mAddForm" autocomplete="off">' +
             formRow('School / Association', '<input type="text" class="eo-input" name="account" placeholder="e.g. Sydney Grammar School" required>') +
             formRow('Type', '<select class="eo-input" name="school_or_association" required>' +
@@ -484,7 +518,7 @@
         '<div class="al-modal-foot">' +
           '<span class="sel-count" id="mAddCount"></span><div class="spacer"></div>' +
           '<button type="button" class="al-btn-ghost" data-act="close">Close</button>' +
-          '<button type="button" class="al-btn-primary" data-act="add">Add lead</button>' +
+          '<button type="button" class="al-btn-primary" data-act="add">' + (editing ? 'Save changes' : 'Add lead') + '</button>' +
         '</div></div>';
       document.body.appendChild(ov);
       document.addEventListener('keydown', onAddKey);
@@ -493,19 +527,29 @@
         el.addEventListener('click', function () {
           var act = el.getAttribute('data-act');
           if (act === 'close') closeAddModal();
-          else if (act === 'add') submitAdd();
+          else if (act === 'add') submitLead();
         });
       });
       var form = document.getElementById('mAddForm');
-      form.addEventListener('submit', function (e) { e.preventDefault(); submitAdd(); });
+      form.addEventListener('submit', function (e) { e.preventDefault(); submitLead(); });
+      if (editing) {
+        var set = function (n, val) { var f = form.querySelector('[name=' + n + ']'); if (f) f.value = val || ''; };
+        set('account', lead.account);
+        set('school_or_association', (lead.kind === 'school' || lead.kind === 'association') ? lead.kind : '');
+        set('firstname', lead.firstname);
+        set('lastname', lead.lastname);
+        set('role', lead.role);
+        set('email', lead.email);
+      }
       form.querySelector('[name=account]').focus();
     }
 
     var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    function submitAdd() {
+    function submitLead() {
       var form = document.getElementById('mAddForm');
       var btn = document.querySelector('#mAddOverlay [data-act="add"]');
       if (!form || !btn) return;
+      var editing = ADD.editId != null;
       var field = function (n) { return form.querySelector('[name=' + n + ']'); };
       var get = function (n) { var f = field(n); return ((f && f.value) || '').trim(); };
       form.querySelectorAll('.eo-input').forEach(function (f) { f.classList.remove('is-bad'); });
@@ -528,7 +572,19 @@
       if (!EMAIL_RE.test(payload.email)) { bad('email', 'Enter a valid email address.'); return; }
 
       btn.disabled = true;
-      setAddStatus('Adding…', '');
+      setAddStatus(editing ? 'Saving…' : 'Adding…', '');
+
+      if (editing) {
+        fetchJSON2('PUT', '/api/sales/education-outreach/leads/' + ADD.editId, payload).then(function () {
+          closeAddModal();
+          loadData();
+        }).catch(function (err) {
+          btn.disabled = false;
+          setAddStatus(err.message || 'Could not save the changes.', 'err');
+        });
+        return;
+      }
+
       postJSON('/api/sales/education-outreach/leads', payload).then(function () {
         ADD.count++;
         var cnt = document.getElementById('mAddCount');
@@ -542,6 +598,37 @@
       }).catch(function (err) {
         btn.disabled = false;
         setAddStatus(err.message || 'Could not add the lead.', 'err');
+      });
+    }
+
+    // Authenticated PUT/DELETE helper (app.js only ships GET/POST helpers).
+    function fetchJSON2(method, path, body) {
+      return fetch(path, {
+        method: method,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: body ? JSON.stringify(body) : undefined,
+      }).then(function (res) {
+        if (res.status === 401) { logout(); throw new Error('Session expired'); }
+        return res.json().then(function (data) {
+          if (!res.ok) throw new Error((data && data.error) || 'Request failed');
+          return data;
+        });
+      });
+    }
+
+    function onEditLead(id) {
+      var lead = leadById(id);
+      if (lead) openLeadModal(lead);
+    }
+    function onDeleteLead(id) {
+      var lead = leadById(id);
+      if (!lead) return;
+      var who = lead.account || lead.name || 'this lead';
+      if (!window.confirm('Delete “' + who + '” from the outreach campaign? This can’t be undone.')) return;
+      fetchJSON2('DELETE', '/api/sales/education-outreach/leads/' + id).then(function () {
+        loadData();
+      }).catch(function (err) {
+        alert('Could not delete: ' + err.message);
       });
     }
 
@@ -559,6 +646,17 @@
       });
       var addBtn = document.getElementById('mAddBtn');
       if (addBtn) addBtn.addEventListener('click', openAddModal);
+      // Per-row Edit / Delete in the For-dispatch view (delegated — the table
+      // rebuilds its inner HTML on every sort/filter/page, but this host div
+      // persists across renders).
+      var rowsHost = document.getElementById('mLeadsRows');
+      if (rowsHost) rowsHost.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest ? e.target.closest('.eo-act') : null;
+        if (!btn || !rowsHost.contains(btn)) return;
+        var id = btn.getAttribute('data-id'), act = btn.getAttribute('data-act');
+        if (act === 'edit') onEditLead(id);
+        else if (act === 'del') onDeleteLead(id);
+      });
     }
 
     function loadData() {

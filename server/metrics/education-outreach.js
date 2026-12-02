@@ -41,6 +41,7 @@ const LEADS_SQL = `
     l.role,
     l.account,
     l.status,
+    l.thread_id,
     NULLIF(btrim(l.school_or_association), '') AS kind,
     l.created_at,
     l.followup_1_date_sent,
@@ -74,6 +75,7 @@ function classify(row, descByCode) {
 
   const responded = code === '8A' || !!row.responded_at;
   const bounced = code === '10A';
+  const hasThread = !!row.thread_id;
 
   let stage, stageLabel;
   if (responded) { stage = 'responded'; stageLabel = 'Responded'; }
@@ -83,7 +85,15 @@ function classify(row, descByCode) {
   else if (code === '5A') { stage = 'skipped'; stageLabel = 'Skipped'; }
   else if (SENT_CODES.has(code)) { stage = 'in_sequence'; stageLabel = 'In sequence'; }
   else if (DRAFTED_CODES.has(code)) { stage = 'drafted'; stageLabel = 'Drafted (not sent)'; }
+  // No status code yet and no thread → a freshly hand-added lead the outreach
+  // pipeline hasn't picked up. It's awaiting its first email ("For dispatch")
+  // and is still safe to edit or delete.
+  else if (!code && !hasThread) { stage = 'for_dispatch'; stageLabel = 'For dispatch'; }
   else { stage = 'other'; stageLabel = 'Other'; }
+
+  // Editable/deletable only while fresh — never once the pipeline has drafted,
+  // sent, or threaded the lead (mirrors the SQL guard on the write paths).
+  const forDispatch = stage === 'for_dispatch';
 
   const lastEmailSent = followupCount ? maxTs(followups) : (initialSent ? row.created_at : null);
   const name = [row.firstname, row.lastname].map((s) => (s || '').trim()).filter(Boolean).join(' ') || row.email;
@@ -91,10 +101,13 @@ function classify(row, descByCode) {
   return {
     id: row.id,
     name,
+    firstname: (row.firstname || '').trim(),  // kept separate for the edit form
+    lastname: (row.lastname || '').trim(),
     email: row.email,
     role: row.role || '',
     account: row.account || '',
     kind: row.kind || 'unknown',              // 'school' | 'association'
+    forDispatch,                              // fresh, awaiting first email → editable/deletable
     statusCode: code || '',
     statusDesc: (code && descByCode[code]) || '',
     stage,
@@ -121,6 +134,7 @@ export async function getEducationOutreach() {
 
   // ---- aggregates -----------------------------------------------------------
   const total = leads.length;
+  const forDispatch = leads.filter((l) => l.forDispatch).length;
   const contacted = leads.filter((l) => l.emailsSent >= 1).length;
   const responded = leads.filter((l) => l.responded).length;
   const bounced = leads.filter((l) => l.bounced).length;
@@ -145,6 +159,7 @@ export async function getEducationOutreach() {
 
   // ---- current-status breakdown (for the doughnut) --------------------------
   const STAGE_ORDER = [
+    ['for_dispatch', 'For dispatch'],
     ['in_sequence', 'In sequence'],
     ['responded', 'Responded'],
     ['bounced', 'Bounced'],
@@ -177,7 +192,7 @@ export async function getEducationOutreach() {
     lastActivityAt,
     meta: { status: 'live', source: SRC },
     cards: {
-      total, contacted, contactedPct, responded, replyRate,
+      total, forDispatch, contacted, contactedPct, responded, replyRate,
       bounced, bounceRate, inSequence, archived, delivered,
       avgEmails, schools, associations,
     },
@@ -208,24 +223,31 @@ const KINDS = new Set(['school', 'association']);
  * account = the School/Association name, school_or_association = 'school' |
  * 'association'.
  */
+function validateManualLead(input) {
+  const clean = (v) => String(v == null ? '' : v).trim();
+  const values = {
+    email: clean(input && input.email),
+    firstname: clean(input && input.firstname),
+    lastname: clean(input && input.lastname),
+    role: clean(input && input.role),
+    account: clean(input && input.account),
+    kind: clean(input && input.school_or_association).toLowerCase(),
+  };
+  if (!values.account) return { error: 'missing-account' };
+  if (!KINDS.has(values.kind)) return { error: 'invalid-kind' };
+  if (!values.firstname) return { error: 'missing-firstname' };
+  if (!values.lastname) return { error: 'missing-lastname' };
+  if (!values.role) return { error: 'missing-role' };
+  if (!values.email) return { error: 'missing-email' };
+  if (!EMAIL_RE.test(values.email)) return { error: 'invalid-email' };
+  return { values };
+}
+
 export async function addManualEducationLead(input) {
   if (!supabaseConfigured()) return { error: 'not-configured' };
-  const clean = (v) => String(v == null ? '' : v).trim();
-  const email = clean(input && input.email);
-  const firstname = clean(input && input.firstname);
-  const lastname = clean(input && input.lastname);
-  const role = clean(input && input.role);
-  const account = clean(input && input.account);
-  const kind = clean(input && input.school_or_association).toLowerCase();
-
-  if (!account) return { error: 'missing-account' };
-  if (!KINDS.has(kind)) return { error: 'invalid-kind' };
-  if (!firstname) return { error: 'missing-firstname' };
-  if (!lastname) return { error: 'missing-lastname' };
-  if (!role) return { error: 'missing-role' };
-  if (!email) return { error: 'missing-email' };
-  if (!EMAIL_RE.test(email)) return { error: 'invalid-email' };
-
+  const v = validateManualLead(input);
+  if (v.error) return { error: v.error };
+  const { email, firstname, lastname, role, account, kind } = v.values;
   const rows = await q(
     `INSERT INTO public.manually_found_educ_leads
        (email, firstname, lastname, role, account, school_or_association)
@@ -236,13 +258,53 @@ export async function addManualEducationLead(input) {
   return { id: rows[0].id, createdAt: rows[0].created_at };
 }
 
+/**
+ * Edit one freshly-added lead in place. Guarded to leads the pipeline hasn't
+ * touched yet (status IS NULL AND thread_id IS NULL) so a lead already in the
+ * outreach sequence can never be altered. Returns { id } on success, null if the
+ * lead is gone or no longer fresh, or { error } for a validation/config failure.
+ */
+export async function updateManualEducationLead(id, input) {
+  if (!supabaseConfigured()) return { error: 'not-configured' };
+  const v = validateManualLead(input);
+  if (v.error) return { error: v.error };
+  const { email, firstname, lastname, role, account, kind } = v.values;
+  const rows = await q(
+    `UPDATE public.manually_found_educ_leads
+        SET email = $2, firstname = $3, lastname = $4, role = $5, account = $6, school_or_association = $7
+      WHERE id = $1 AND status IS NULL AND thread_id IS NULL
+      RETURNING id`,
+    [id, email, firstname, lastname, role, account, kind]
+  );
+  if (!rows.length) return null;
+  return { id };
+}
+
+/**
+ * Delete one freshly-added lead. Same fresh-only guard as the edit path — this is
+ * a single-row, user-initiated removal of a hand-added prospect, NOT a sync, so a
+ * targeted DELETE is appropriate; a lead already in the sequence is never removed.
+ * Returns { id, deleted:true } on success, null if gone or no longer fresh.
+ */
+export async function deleteManualEducationLead(id) {
+  if (!supabaseConfigured()) return { error: 'not-configured' };
+  const rows = await q(
+    `DELETE FROM public.manually_found_educ_leads
+      WHERE id = $1 AND status IS NULL AND thread_id IS NULL
+      RETURNING id`,
+    [id]
+  );
+  if (!rows.length) return null;
+  return { id, deleted: true };
+}
+
 function notConfigured() {
   return {
     asOf: new Date().toISOString(),
     lastActivityAt: null,
     meta: { status: 'pending', source: SRC, note: 'Supabase not configured (set SUPABASE_DB_URL).' },
     cards: {
-      total: 0, contacted: 0, contactedPct: null, responded: 0, replyRate: null,
+      total: 0, forDispatch: 0, contacted: 0, contactedPct: null, responded: 0, replyRate: null,
       bounced: 0, bounceRate: null, inSequence: 0, archived: 0, delivered: 0,
       avgEmails: null, schools: 0, associations: 0,
     },
