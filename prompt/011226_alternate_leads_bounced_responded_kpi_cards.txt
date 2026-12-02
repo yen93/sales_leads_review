@@ -1,0 +1,22 @@
+## main task: update alternate_leads.html
+- add kpi_cards 
+
+**kpi_cards:**
+1. bounced_cold_leads
+2. responded_cold_leads 
+
+**bounced_cold_leads:**
+select * from ai_verified_cold_leads
+where status = '10A'
+and email in (
+  select email from alternate_leads
+  where lead_type = 'cold'
+)
+
+**responded_cold_leads:**
+select * from ai_verified_cold_leads
+where status = '8A'
+and email in (
+  select email from alternate_leads
+  where lead_type = 'cold'
+)

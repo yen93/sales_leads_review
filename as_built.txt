@@ -1,0 +1,82 @@
+================================================================================
+AS-BUILT — sales_leads_review
+Last updated: 2026-12-01
+================================================================================
+
+SCRIPTS
+- server/index.js — Express app: /api/health, auth routes, /api/sales/* lead
+  routes (GET + POST review for alternate / insta / education), static public/.
+  Requires: JWT_SECRET, SUPABASE_DB_URL, GMAIL_USER, GMAIL_APP_PASSWORD (env;
+  see .env.example; on Cloud Run via Secret Manager / env vars).
+- server/auth.js, server/users.js — email-code JWT auth, roles, canReview*
+  per-queue permissions (Liv, Julienne, James can tag).
+- server/metrics/alternate-leads.js — leads payload + review setter; also returns
+  loggedForDispatch, aiVerified, hunterConfidence, hunterEnrichedAt per lead and
+  cards.bouncedCold / respondedCold. Plus getAlternateEnrichCredits /
+  enrichAlternateLeads (Hunter.io lookups → in-place email + hunter_confidence +
+  hunter_enrichment_datetime writes).
+- server/providers/hunter.js — Hunter.io client (getHunterAccount for remaining
+  search credits, findEmail company+name→email/score). Needs HUNTER_API_KEY.
+- server/metrics/insta-leads.js, education-leads.js — same pattern.
+- public/alternate_leads.html, insta_leads.html, education_leads.html — the three
+  review pages (left-rail nav); app.js/app.css shared shell; login.html; index.html.
+- deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
+  deployment_script.txt — original one-line deploy command.
+
+ALTERNATE LEADS KPI CARDS (alternate_leads.html)
+- Grouped into three sections: "At a glance" (To review, For enrichment, For
+  manual enrichment, For dispatch, Skipped, Send-intro rate), "Cold" (Cold intro
+  sent, Responded, Bounced), "Soc Med" (Soc med intro sent).
+- For dispatch: approved 'Send intro' + email + email_1st_date_sent NULL +
+  is_logged_for_dispatch false/null (all lead types).
+- Cold intro sent (was "Intro sent"): same base, lead_type 'cold',
+  is_logged_for_dispatch true, email in ai_verified_cold_leads with thread_id.
+- Responded (status 8A) / Bounced (status 10A): from ai_verified_cold_leads,
+  matched by email to cold alternate_leads. Display-only.
+- Soc med intro sent (display-only, server-computed cards.socMedIntroSent):
+  count of ai_scraped_soc_med_leads whose email is a 'soc med' alternate lead
+  with status OR sheet_remark = 'Send intro'.
+
+ALTERNATE LEADS ENRICHMENT (Hunter.io)
+- "Enrich" button shows only on the "For enrichment" view (status 'Send intro',
+  email NULL, hunter_enrichment_datetime NULL) for taggers (Liv/Julienne/James).
+- Modal: shows remaining Hunter credits; lists the enrichable leads with
+  checkboxes (ticked up to remaining-credits); Proceed runs the lookups.
+- GET /api/sales/alternate-leads/enrich/credits, POST .../enrich {ids:[...]}.
+- Writes IN PLACE: email found → email + hunter_confidence (score) + stamp;
+  not found → stamp only (leaves the bucket, shows "Hunter found no email").
+  Never overwrites an existing email; batch capped at remaining credits.
+
+ALTERNATE LEADS MANUAL ENRICHMENT
+- "For manual enrichment" card/view (data-view 'manual') = leads Hunter tried but
+  found no email for: status 'Send intro', email NULL, hunter_enrichment_datetime
+  NOT NULL, is_logged_for_dispatch NULL/false (frontend needsManualEnrich()).
+- Per-row action list (taggers only): (1) type an email + Save → inline input;
+  (2) change the Decision dropdown to Skip (existing review path).
+- POST /api/sales/alternate-leads/:id/manual-email {email} →
+  setAlternateLeadManualEmail: validates the address, writes email +
+  manual_enrichment_datetime + manually_enriched_by IN PLACE (only while status
+  'Send intro' AND email IS NULL; never overwrites). Lead then moves to For
+  dispatch; stage note reads "Email added manually".
+
+- New columns on public.alternate_leads (migrations applied 2026-12-02):
+  hunter_confidence int, hunter_enrichment_datetime timestamptz,
+  manual_enrichment_datetime timestamptz, manually_enriched_by text.
+
+EXTERNAL INTEGRATIONS
+- Supabase Postgres (project aivitcomiywiysrfwqxt) — pg pool; connection string in
+  SUPABASE_DB_URL (Secret Manager).
+- Gmail SMTP — login-code emails; GMAIL_USER / GMAIL_APP_PASSWORD (Secret Manager).
+- Google Cloud Run service sales-leads-review (project claudegwscli-502400,
+  australia-southeast1): https://sales-leads-review-659687081407.australia-southeast1.run.app
+  JWT_SECRET is a plain env var on the service (generated at first deploy).
+
+DATA STORES (shared with ../dashboard)
+- public.alternate_leads (+ alternate_leads_review_log), public.insta_stories
+  (+ review log), public.auto_found_educ_leads (+ review log),
+  public.ai_verified_cold_leads, public.dashboard_login_codes.
+
+OTHER
+- Deployed revision may lag the working tree: card changes made after the first
+  deploy go live only when deploy_updates.txt is run.
+================================================================================

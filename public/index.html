@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sales Leads Review</title>
+  <link rel="stylesheet" href="app.css" />
+  <script>try { var t = localStorage.getItem('mag_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+</head>
+<body>
+  <script src="app.js?v=1"></script>
+  <script>
+    // Signed in → first lead queue; otherwise → sign-in page.
+    window.location.replace(currentUser() ? landingPage() : 'login.html');
+  </script>
+</body>
+</html>

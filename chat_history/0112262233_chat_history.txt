@@ -1,0 +1,121 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-01
+Session: Build + deploy the standalone Sales Leads Review site (3 lead tabs carved out of the dashboard), then iterate on Alternate Leads KPI cards
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/initial_prompt.txt: create a new website containing all sales
+leads for review; transfer tabs alternate_leads.html, insta_leads.html,
+education_leads.html from dashboard_proj (C:\Users\Cloverly\claude_code\dashboard).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the three pages and traced dependencies: shared shell (app.js/app.css:
+initPage, renderSalesSidebar, renderSortableTable, auth helpers) and Express
+routes /api/sales/{alternate,insta,education}-leads (GET + POST review) backed by
+Supabase modules in server/metrics/, gated by email-code JWT auth and per-queue
+canReview* permissions. Asked two questions; user chose "Standalone full-stack
+copy" and "Keep same auth + permissions".
+
+--------------------------------------------------------------------------------
+USER:
+(answers above), later: "go".
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Built sales_leads_review/: copied auth.js, users.js, supabase provider,
+loginCodes, mailer, the 3 metric modules, app.js/app.css, login + 3 lead pages;
+wrote slim server/index.js (3 lead route pairs + shared validator + static),
+trimmed config.js (Supabase + email only). Edited app.js (sidebar = 3 lead tabs,
+landing = alternate_leads.html, restricted/partner users signed out), removed the
+cross-area top tabbar, rebranded to "Sales Leads Review". Added package.json,
+Dockerfile, .dockerignore, .gitignore, .env.example, README, index.html redirect.
+npm install; local smoke tests passed (health, static, 401 without token, admin
+canReview true / viewer false, graceful "pending" with no DB).
+
+Deploy: read dashboard Cloud Run env var NAMES only (one attempt to dump env
+detail was blocked by the auto-mode classifier; retried with names only). Secrets
+SUPABASE_DB_URL, GMAIL_USER, GMAIL_APP_PASSWORD exist in Secret Manager under the
+same names. Deployed new public Cloud Run service sales-leads-review
+(australia-southeast1, project claudegwscli-502400) with those secrets mapped and
+a freshly generated JWT_SECRET. Live URL:
+https://sales-leads-review-659687081407.australia-southeast1.run.app
+Live smoke tests passed. Saved a project memory note.
+
+--------------------------------------------------------------------------------
+USER:
+/q: what is the db query for alt leads ready for dispatch, currently showing 64.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Explained For dispatch is computed client-side (not a stored query): not sent
+(email_1st_date_sent IS NULL) + email present + merged status/sheet_remark =
+'send intro'. Verified via read-only SELECT: 64 (19 for enrichment, 83 total
+active Send intro).
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/011226_alternate_leads_kpi_cards_query_fix.txt (first version:
+intro_sent = thread_id not null; for_dispatch = email not null and thread_id
+null).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Investigated read-only: thread_id is set on all 145 rows and shared across leads
+(source thread, not a sent marker) so the literal queries would give Intro sent
+145 / For dispatch 0. Asked a clarifying question; user interrupted, said forget
+it and scratch everything. Confirmed nothing had been edited.
+
+--------------------------------------------------------------------------------
+USER:
+Re-pointed at the same prompt file, now rewritten with cold-lead definitions
+(is_logged_for_dispatch, ai_verified_cold_leads join).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Verified columns/table exist; live counts intro_sent 53, for_dispatch 0. Edited
+server/metrics/alternate-leads.js (adds is_logged_for_dispatch + ai_verified
+EXISTS fields) and alternate_leads.html (dispatch/intro-sent helpers, card logic,
+tooltips, empty states). Verified 53/0 reproduces.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/011226_alternate_leads_bounced_responded_kpi_cards.txt.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Added two display cards, Responded (ai_verified_cold_leads status 8A) and Bounced
+(10A), matched by email to cold alternate_leads. Server computes counts
+(cards.respondedCold / bouncedCold); page renders them. Live: bounced 2,
+responded 0.
+
+--------------------------------------------------------------------------------
+USER:
+Asked for a txt file with a paste-and-run PowerShell deploy script; then asked if
+it is one paste; then pasted the running command.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Created deploy_updates.txt (gcloud run deploy sales-leads-review --source . with
+region; env/secrets persist so no flags). Confirmed single paste + Enter; backticks
+continue lines.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/011226_alternate_leads_for_dispatch_kpi_cards_query_fix.txt
+(For dispatch without the lead_type = 'cold' filter).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+New For dispatch = 11 (non-cold leads not yet logged); Intro sent stays cold-only
+53. Refactored page helpers to dispatchBase() (any type), forDispatchLeads(),
+introSentLeads() (cold + logged + AI-verified). Front-end only.
+
+--------------------------------------------------------------------------------
+USER:
+/dcp
+
+================================================================================
+END OF EXPORT
+================================================================================

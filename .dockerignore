@@ -1,0 +1,9 @@
+node_modules
+npm-debug.log
+.env
+.git
+.gitignore
+prompt
+README.md
+deployment_script.txt
+.env.example

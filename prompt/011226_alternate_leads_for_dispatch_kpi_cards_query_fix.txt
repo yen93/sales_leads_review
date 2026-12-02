@@ -1,0 +1,13 @@
+## main task:
+- update for_dispatch kpi card
+
+**for_dispatch:**
+SELECT *
+FROM public.alternate_leads
+WHERE email_1st_date_sent IS NULL                                
+  AND email IS NOT NULL AND btrim(email) <> ''                     
+  AND lower(btrim(COALESCE(NULLIF(btrim(status), ''), sheet_remark, ''))) = 'send intro'
+  and (
+    is_logged_for_dispatch = false
+    or is_logged_for_dispatch is null
+  )

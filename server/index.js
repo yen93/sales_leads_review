@@ -1,0 +1,192 @@
+// Sales Leads Review — a standalone slice of the MAG Metrics dashboard that
+// hosts only the three lead-review queues (Alternate, Instagram, Education).
+//
+// Same passwordless (email-code) auth and the same per-user review permissions
+// as the parent dashboard, backed by the same Supabase tables. The front-end
+// in public/ is plain static HTML/CSS/JS served directly by Express.
+
+import express from 'express';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { authRouter, requireAuth, requireFullAccess } from './auth.js';
+import { canReviewAltLeads, canReviewEducLeads, canReviewInstaLeads } from './users.js';
+import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, enrichAlternateLeads, setAlternateLeadManualEmail } from './metrics/alternate-leads.js';
+import { getEducationLeads, setEducationLeadReview } from './metrics/education-leads.js';
+import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 8080;
+
+app.use(express.json({ limit: '2mb' }));
+
+// Health check (useful for Cloud Run / uptime checks).
+app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+
+// Auth routes: /api/request-code, /api/verify-code, /api/me
+app.use('/api', authRouter);
+
+// ---------------------------------------------------------------------------
+// Sales lead-review resources. GET is uncached (tiny tables, reviewers need
+// fresh state) and tells the client whether THIS user may tag (`canReview`).
+// POST is gated server-side by the same per-queue permission. A decision is
+// 'send' | 'skip' | null (reset).
+// ---------------------------------------------------------------------------
+const sales = express.Router();
+sales.use(requireAuth);
+sales.use(requireFullAccess); // restricted (partner) users can't read sales data
+
+function validateReview(req, res) {
+  const id = Number(req.params.id);
+  const decision = req.body && req.body.decision;
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: 'Invalid lead id.' });
+    return null;
+  }
+  if (decision != null && decision !== 'send' && decision !== 'skip') {
+    res.status(400).json({ error: 'decision must be "send", "skip" or null.' });
+    return null;
+  }
+  return { id, decision: decision || null };
+}
+
+// --- Alternate Leads ---
+sales.get('/alternate-leads', async (req, res) => {
+  try {
+    const payload = await getAlternateLeads();
+    res.json({ ...payload, canReview: canReviewAltLeads(req.user && req.user.email) });
+  } catch (err) {
+    console.error('[sales:alternate-leads]', err);
+    res.status(502).json({ error: 'Failed to load alternate leads from data source.', detail: err.message });
+  }
+});
+sales.post('/alternate-leads/:id/review', async (req, res) => {
+  if (!canReviewAltLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can review alternate leads.' });
+  }
+  const v = validateReview(req, res);
+  if (!v) return;
+  try {
+    const out = await setAlternateLeadReview(v.id, v.decision, req.user.email);
+    if (!out) return res.status(404).json({ error: 'Lead not found or already processed.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:alternate-leads review]', err);
+    res.status(502).json({ error: 'Failed to save the review.', detail: err.message });
+  }
+});
+
+// Manual enrichment — a reviewer types an email for a lead Hunter couldn't find
+// one for. Writes email + manually_enriched_by + manual_enrichment_datetime.
+sales.post('/alternate-leads/:id/manual-email', async (req, res) => {
+  if (!canReviewAltLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich alternate leads.' });
+  }
+  const id = Number(req.params.id);
+  const email = req.body && req.body.email;
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid lead id.' });
+  try {
+    const out = await setAlternateLeadManualEmail(id, email, req.user.email);
+    if (out && out.error === 'invalid-email') return res.status(400).json({ error: 'Enter a valid email address.' });
+    if (!out) return res.status(404).json({ error: 'Lead not found, already has an email, or is no longer approved.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:alternate-leads manual-email]', err);
+    res.status(502).json({ error: 'Failed to save the email.', detail: err.message });
+  }
+});
+
+// Hunter.io enrichment for the For-enrichment bucket. GET exposes the remaining
+// credits (so the modal can budget); POST runs the lookups and writes found
+// emails back in place. Both are gated by the alternate-leads review permission.
+sales.get('/alternate-leads/enrich/credits', async (req, res) => {
+  if (!canReviewAltLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich alternate leads.' });
+  }
+  try {
+    res.json(await getAlternateEnrichCredits());
+  } catch (err) {
+    console.error('[sales:alternate-leads enrich credits]', err);
+    res.status(502).json({ error: 'Failed to read Hunter.io credits.', detail: err.message });
+  }
+});
+sales.post('/alternate-leads/enrich', async (req, res) => {
+  if (!canReviewAltLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can enrich alternate leads.' });
+  }
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids) || !ids.length) {
+    return res.status(400).json({ error: 'Provide a non-empty "ids" array of lead ids to enrich.' });
+  }
+  try {
+    const out = await enrichAlternateLeads(ids, req.user.email);
+    res.json(out);
+  } catch (err) {
+    if (err.code === 'INSUFFICIENT_CREDITS') {
+      return res.status(400).json({ error: err.message, code: 'INSUFFICIENT_CREDITS' });
+    }
+    console.error('[sales:alternate-leads enrich]', err);
+    res.status(502).json({ error: 'Enrichment failed.', detail: err.message });
+  }
+});
+
+// --- Education Leads ---
+sales.get('/education-leads', async (req, res) => {
+  try {
+    const payload = await getEducationLeads();
+    res.json({ ...payload, canReview: canReviewEducLeads(req.user && req.user.email) });
+  } catch (err) {
+    console.error('[sales:education-leads]', err);
+    res.status(502).json({ error: 'Failed to load education leads from data source.', detail: err.message });
+  }
+});
+sales.post('/education-leads/:id/review', async (req, res) => {
+  if (!canReviewEducLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can review education leads.' });
+  }
+  const v = validateReview(req, res);
+  if (!v) return;
+  try {
+    const out = await setEducationLeadReview(v.id, v.decision, req.user.email);
+    if (!out) return res.status(404).json({ error: 'Lead not found.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:education-leads review]', err);
+    res.status(502).json({ error: 'Failed to save the review.', detail: err.message });
+  }
+});
+
+// --- Instagram Leads ---
+sales.get('/insta-leads', async (req, res) => {
+  try {
+    const payload = await getInstaLeads();
+    res.json({ ...payload, canReview: canReviewInstaLeads(req.user && req.user.email) });
+  } catch (err) {
+    console.error('[sales:insta-leads]', err);
+    res.status(502).json({ error: 'Failed to load Instagram leads from data source.', detail: err.message });
+  }
+});
+sales.post('/insta-leads/:id/review', async (req, res) => {
+  if (!canReviewInstaLeads(req.user && req.user.email)) {
+    return res.status(403).json({ error: 'Only Liv, Julienne and James can review Instagram leads.' });
+  }
+  const v = validateReview(req, res);
+  if (!v) return;
+  try {
+    const out = await setInstaLeadReview(v.id, v.decision, req.user.email);
+    if (!out) return res.status(404).json({ error: 'Lead not found or already processed.' });
+    res.json(out);
+  } catch (err) {
+    console.error('[sales:insta-leads review]', err);
+    res.status(502).json({ error: 'Failed to save the review.', detail: err.message });
+  }
+});
+
+app.use('/api/sales', sales);
+
+// Static front-end (login + the three lead pages). Served after the API routes.
+app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.listen(PORT, () => {
+  console.log(`[sales-leads-review] listening on :${PORT}`);
+});

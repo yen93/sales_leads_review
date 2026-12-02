@@ -1,0 +1,83 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Build the Hunter.io "Enrich" feature on the Alternate Leads page
+(prompt/021226_alternate_leads_enrichment.txt)
+================================================================================
+
+NOTE ON REDACTIONS: The user pointed at hunter_io_api_key.txt, which contains a
+live Hunter.io API key. The key value is redacted everywhere in this export as
+[REDACTED_HUNTER_API_KEY]; it was never written into any project file.
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at the prompt file prompt/021226_alternate_leads_enrichment.txt. Its
+spec: on alternate_leads.html add an "Enrich" button visible only when the "For
+Enrichment" card is selected; clicking opens a popup showing remaining Hunter.io
+credits plus a "don't exceed this number of leads" note; each lead row has a
+checkbox (ticked by default only up to the remaining credits); a Proceed button;
+enrichment uses Hunter credits and writes the found email back to the DB.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the prompt, as_built.txt, README, server/index.js, server/config.js,
+server/providers/supabase.js, server/metrics/alternate-leads.js,
+public/alternate_leads.html and the app.js/app.css helpers. Found no existing
+Hunter integration and no modal component. Queried Supabase: alternate_leads has
+no domain/website column (only org + first/last name); 19 leads are currently
+"For enrichment" (status 'Send intro', email NULL), all with an org.
+
+Asked three design questions. User answers: add a hunter_confidence column and
+write ANY found email with its score; add a hunter_enrichment_datetime
+timestamptz column, stamped after Hunter processes a row whether or not an email
+is found; user already has the key.
+
+--------------------------------------------------------------------------------
+USER:
+Mid-turn, pointed at hunter_io_api_key.txt (the key file).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the file (value [REDACTED_HUNTER_API_KEY], not repeated). Noticed it was not
+covered by .gitignore and added *api_key*.txt, *apikey*.txt and
+hunter_io_api_key.txt patterns. Applied Supabase migration
+add_hunter_enrichment_columns_to_alternate_leads (hunter_confidence integer,
+hunter_enrichment_datetime timestamptz; additive only).
+
+Built:
+- server/config.js: hunter.apiKey from HUNTER_API_KEY; hasSource('hunter').
+- server/providers/hunter.js (new): getHunterAccount() (remaining search credits)
+  and findEmail({company, firstName, lastName}) using Hunter Email Finder.
+- server/metrics/alternate-leads.js: leads payload now has hunterConfidence and
+  hunterEnrichedAt; added getAlternateEnrichCredits() and
+  enrichAlternateLeads(ids): re-checks eligibility server-side, caps the batch at
+  remaining credits, writes in place (email + hunter_confidence + timestamp when
+  found; timestamp only when not found; never overwrites an existing email);
+  aborts on 401/403, stops on 429.
+- server/index.js: GET /api/sales/alternate-leads/enrich/credits and POST
+  /api/sales/alternate-leads/enrich, gated by canReviewAltLeads.
+- .env.example: HUNTER_API_KEY.
+- public/alternate_leads.html: Enrich button shown only on the For-enrichment
+  view for taggers; modal with credits, warning note, per-lead checkboxes ticked
+  up to remaining credits, Select all/Clear, over-limit guard, Proceed, per-lead
+  results and refresh. The For-enrichment card/view now excludes leads already
+  processed by Hunter; stage note shows Hunter confidence / "Hunter found no
+  email".
+
+Verification: node --check on all server files, module import resolves, and a
+throwaway script confirmed the key works (account read only, no credits spent):
+Free plan, 50 credits, 0 used, resets 2026-12-10. No live enrichment was run
+(spends credits, writes shared live DB). Updated CLAUDE.md (secret name list) and
+as_built.txt. Did not deploy; reminded the user to add HUNTER_API_KEY to Cloud
+Run on next deploy.
+
+--------------------------------------------------------------------------------
+USER:
+Ran /dcp (save chat, update as_built, CLAUDE.md, .gitignore; no git).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Wrote this export and finished the doc updates.
+
+================================================================================
+END OF EXPORT
+================================================================================

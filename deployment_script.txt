@@ -1,0 +1,1 @@
+& "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" run deploy sales-leads-review --source C:\Users\Cloverly\claude_code\sales_leads_review --region australia-southeast1

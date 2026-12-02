@@ -1,0 +1,618 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alternate Leads — Sales Leads Review</title>
+  <link rel="stylesheet" href="app.css" />
+  <style>
+    .content { max-width: none; }
+    .al-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+    .al-toolbar .spacer { flex: 1; }
+    .ctl-label { font-size: 12px; color: var(--text-muted); font-weight: 600; margin-right: 6px; }
+    .kpi-click { cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+    .kpi-click:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 24px rgba(0,0,0,.12); }
+    .kpi-active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.4; }
+    #kpis .kpi-grid + .kpi-group { margin-top: 18px; }
+    .kpi-group { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+      color: var(--text-muted); margin: 8px 0 10px; display: flex; align-items: center; gap: 10px; }
+    .kpi-group::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .kpi .label { display: inline-flex; align-items: center; gap: 4px; }
+    .kpi { position: relative; }
+    .kpi:hover, .kpi:focus-within { z-index: 2; }
+    .al-select { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; min-width: 120px; }
+    .al-select:hover { border-color: var(--accent); }
+    .al-select:disabled { opacity: .6; cursor: wait; }
+    .al-pending-row { background: rgba(245, 166, 35, .08); }
+    .al-send-row, .al-send-row td { background: rgba(23, 166, 115, .14) !important; }
+    .al-skip-row, .al-skip-row td { background: rgba(224, 62, 62, .13) !important; }
+    .al-select.is-send { border-color: #17a673; color: #17a673; font-weight: 600; }
+    .al-select.is-skip { border-color: #e03e3e; color: #e03e3e; font-weight: 600; }
+    .al-queue-note { font-size: 11px; color: var(--text-muted); margin-top: 4px; font-style: italic; }
+    .al-manual { display: flex; gap: 6px; margin-top: 6px; }
+    .al-manual-input { font: inherit; font-size: 13px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); min-width: 180px; }
+    .al-manual-input:focus { outline: none; border-color: var(--accent); }
+    .al-manual-input.is-bad { border-color: #e03e3e; }
+    .al-manual-input:disabled { opacity: .6; }
+    .al-manual-save { font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 8px;
+      border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+    .al-manual-save:hover { filter: brightness(1.05); }
+    .al-manual-save:disabled { opacity: .6; cursor: default; }
+    .al-viewonly { font-size: 12px; color: var(--text-muted); }
+    .al-note { font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px; }
+
+    /* Enrich button + modal */
+    .al-enrich-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px;
+      border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; display: inline-flex;
+      align-items: center; gap: 6px; }
+    .al-enrich-btn:hover { filter: brightness(1.05); }
+    .al-enrich-btn:disabled { opacity: .6; cursor: default; }
+    .al-modal-overlay { position: fixed; inset: 0; background: rgba(10, 14, 24, .55); display: flex;
+      align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+    .al-modal { width: 100%; max-width: 640px; max-height: 88vh; display: flex; flex-direction: column;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+    .al-modal-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 22px 12px; }
+    .al-modal-head h3 { margin: 0; font-size: 17px; }
+    .al-modal-head .close { margin-left: auto; background: none; border: none; font-size: 22px; line-height: 1;
+      color: var(--text-muted); cursor: pointer; padding: 0 4px; }
+    .al-modal-body { padding: 0 22px; overflow-y: auto; }
+    .al-credits { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 2px; }
+    .al-credits .n { font-size: 26px; font-weight: 700; color: var(--accent); }
+    .al-credits .lbl { font-size: 13px; color: var(--text-muted); }
+    .al-credits-note { font-size: 12.5px; color: var(--text-muted); margin: 0 0 12px; line-height: 1.5; }
+    .al-credits-note.warn { color: var(--neg); font-weight: 600; }
+    .al-pick-head { display: flex; align-items: center; justify-content: space-between; font-size: 12px;
+      color: var(--text-muted); font-weight: 600; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .al-pick-head a { color: var(--accent); cursor: pointer; font-weight: 600; }
+    .al-pick-head a + a { margin-left: 10px; }
+    .al-pick-list { list-style: none; margin: 0; padding: 0; }
+    .al-pick-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--border); }
+    .al-pick-row:last-child { border-bottom: none; }
+    .al-pick-row input { margin-top: 3px; width: 16px; height: 16px; cursor: pointer; flex: none; }
+    .al-pick-row .who { font-size: 13.5px; font-weight: 600; }
+    .al-pick-row .meta { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+    .al-pick-row.res-found { background: rgba(23,166,115,.10); border-radius: 6px; }
+    .al-pick-row.res-none { background: rgba(224,62,62,.08); border-radius: 6px; }
+    .al-res { font-size: 12px; margin-top: 2px; }
+    .al-res.found { color: var(--pos); font-weight: 600; }
+    .al-res.none { color: var(--neg); }
+    .al-modal-foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px 20px; border-top: 1px solid var(--border); }
+    .al-modal-foot .sel-count { font-size: 13px; color: var(--text-muted); }
+    .al-modal-foot .spacer { flex: 1; }
+    .al-btn-ghost { font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--text); cursor: pointer; }
+    .al-btn-primary { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 18px; border-radius: 8px; border: none;
+      background: var(--accent); color: #fff; cursor: pointer; }
+    .al-btn-primary:disabled, .al-btn-ghost:disabled { opacity: .55; cursor: default; }
+    .al-modal-msg { font-size: 13px; color: var(--text-muted); padding: 10px 0 16px; line-height: 1.5; }
+    .al-modal-msg.err { color: var(--neg); }
+  </style>
+  <script>try { var t = localStorage.getItem('mag_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> Sales Leads Review</div>
+    <div class="spacer"></div>
+    <span class="user-chip" id="userName"></span>
+    <button class="icon-btn" id="themeBtn">☾ Dark</button>
+    <button class="icon-btn" id="logoutBtn">Sign out</button>
+  </header>
+
+  <div class="sales-layout">
+    <aside class="subnav" id="salesNav"></aside>
+    <main class="content">
+      <div class="toolbar al-toolbar">
+        <strong>Alternate Leads</strong>
+        <span class="head-info" data-info="Other contacts found at organisations we're already working. Review each one and tag it 'Send intro' (we email them) or 'Skip'. Replaces the old alternate_leads_found Google Sheet." data-src="Supabase → alternate_leads"></span>
+        <div class="spacer"></div>
+        <span class="ctl-label">Show</span>
+        <div class="segmented" id="viewSeg">
+          <button type="button" class="active" data-view="queue">In queue</button>
+          <button type="button" data-view="pending">To review</button>
+          <button type="button" data-view="enrich">For enrichment</button>
+          <button type="button" data-view="manual">For manual</button>
+          <button type="button" data-view="dispatch">For dispatch</button>
+          <button type="button" data-view="sent">Intro sent</button>
+          <button type="button" data-view="skip">Skipped</button>
+        </div>
+        <span class="muted" id="alAsOf" style="font-size:13px"></span>
+      </div>
+
+      <div class="section-head">
+        <span class="step">1</span><h2>At a glance</h2>
+        <span class="sub">The queue holds every lead whose intro email hasn't been sent yet. Click a card to filter.</span>
+      </div>
+      <div id="kpis"></div>
+
+      <div class="section-head">
+        <span class="step">2</span><h2>Leads</h2>
+        <span class="head-info" data-info="Every lead whose intro email hasn't been sent yet. An approved lead moves through enrichment (email/phone lookup — it becomes read-only once enriched) and then the batch mailer, which sends the intro; once sent it moves to Intro sent. Liv, Julienne and James can tag, everyone else is view-only." data-src="Supabase → alternate_leads (+ reviewer from alternate_leads_review_log)"></span>
+        <div class="spacer"></div>
+        <button type="button" id="enrichBtn" class="al-enrich-btn" style="display:none">✦ Enrich leads</button>
+        <span class="muted" id="alCount" style="font-size:13px"></span>
+      </div>
+      <p class="al-note" id="alRoleNote"></p>
+      <div class="card col-12">
+        <div id="leadsRows"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js?v=25"></script>
+  <script>
+    var DATA = null;
+    var VIEW = 'queue';         // queue (intro not sent) | pending (untagged) | enrich (approved, not enriched) | dispatch (enriched, awaiting mailer) | sent (intro email sent) | skip
+    var TABLE_STATE = {};
+
+    function numfmt(n) { return (n == null) ? '—' : fmt(n, 'count'); }
+    function txt(v) { return (v === null || v === undefined || v === '') ? '—' : esc(String(v)); }
+    function canReview() { return !!(DATA && DATA.canReview); }
+
+    // THREE distinct pipeline stages — do NOT conflate them:
+    //  • review ('send'/'skip'/'pending') = Liv's decision (alternate_leads.status / sheet_remark).
+    //  • processed (alternate_leads.is_processed) = the ENRICHMENT step has run (email/phone looked
+    //    up). It is NOT "intro sent". The server also locks editing once is_processed is set.
+    //  • introSent (alternate_leads.email_1st_date_sent) = the intro email has ACTUALLY been sent by
+    //    the batch mailer. This is the real "Intro sent" signal.
+    function introSent(l) { return !!(l && l.introEmailAt); }
+    // Enrichment has found an email address — the lead is now mailable (ready for dispatch).
+    function hasEmail(l) { return !!(l && l.email); }
+    // Hunter.io has already run on this lead (email found or not) — don't re-enrich (would re-spend a credit).
+    function hunterEnriched(l) { return !!(l && l.hunterEnrichedAt); }
+    // Still needs Hunter: approved 'Send intro', no email yet, and Hunter hasn't been run on it.
+    function needsEnrich(l) { return !!(l && l.statusSendIntro) && !hasEmail(l) && !hunterEnriched(l); }
+    // Needs MANUAL enrichment: approved 'Send intro', no email, Hunter has already run (no address
+    // found) and not yet logged for dispatch — a reviewer types the email in or skips it.
+    function needsManualEnrich(l) { return !!(l && l.statusSendIntro) && !hasEmail(l) && hunterEnriched(l) && !l.loggedForDispatch; }
+    // The Decision dropdown stays editable until the lead is in flight: locked once the intro is
+    // sent, or once it's enriched WITH an email (For dispatch). Enrichment-stage leads (no email
+    // yet) stay editable even when is_processed is set. Mirrors the server's UPDATE guard.
+    function editableRow(l) { return !introSent(l) && !(l.processed && hasEmail(l)); }
+
+    // The queue = every lead whose intro email hasn't gone out yet (approved-awaiting, enriched-
+    // awaiting, to-review and skipped all stay visible). Once the intro is sent it leaves the queue.
+    function activeLeads() {
+      return ((DATA && DATA.leads) || []).filter(function (l) { return !introSent(l); });
+    }
+    // Dispatch pipeline base: approved 'Send intro' (status wins, legacy sheet_remark fallback),
+    // an email found, and the intro not sent yet (email_1st_date_sent IS NULL). Mirrors the SQL in
+    // prompt/011226_alternate_leads_for_dispatch_kpi_cards_query_fix.txt.
+    function dispatchBase() {
+      return ((DATA && DATA.leads) || []).filter(function (l) {
+        return l.review === 'send' && hasEmail(l) && !introSent(l);
+      });
+    }
+    // For dispatch = any approved+emailed lead NOT yet logged for dispatch (is_logged_for_dispatch
+    // false OR null). All lead types (cold, soc med, …) — not cold-only.
+    function forDispatchLeads() { return dispatchBase().filter(function (l) { return !l.loggedForDispatch; }); }
+    // Intro sent = COLD leads from that base, logged for dispatch AND AI-verified
+    // (email in ai_verified_cold_leads with a thread_id).
+    function introSentLeads() { return dispatchBase().filter(function (l) { return l.leadType === 'cold' && l.loggedForDispatch && l.aiVerified; }); }
+    function viewRows() {
+      // 'sent' (Intro sent) = cold approved leads logged for dispatch AND AI-verified.
+      if (VIEW === 'sent') return introSentLeads();
+      // Everything else is scoped to the queue (intro not sent yet).
+      var ls = activeLeads();
+      if (VIEW === 'queue') return ls;
+      // enrich = raw status 'Send intro', no email yet, Hunter not yet run (enrichment backlog).
+      if (VIEW === 'enrich') return ls.filter(needsEnrich);
+      // manual = Hunter ran but found no email — reviewer enters one by hand or skips.
+      if (VIEW === 'manual') return ls.filter(needsManualEnrich);
+      // dispatch (For dispatch) = cold approved leads with an email, not yet logged for dispatch.
+      if (VIEW === 'dispatch') return forDispatchLeads();
+      return ls.filter(function (l) { return l.review === VIEW; });   // pending | skip
+    }
+
+    function kpiCard(o) {
+      var cls = 'kpi' + (o.view ? ' kpi-click' : '') + (o.view && o.view === VIEW ? ' kpi-active' : '');
+      return '<div class="' + cls + '"' + (o.view ? ' data-view="' + o.view + '"' : '') + '>' +
+        '<div class="label">' + esc(o.label) + (o.info ? ' ' + infoTip(o.info, 'Supabase → alternate_leads') : '') + '</div>' +
+        '<div class="value">' + o.value + '</div>' +
+        (o.sub ? '<div class="kpi-sub">' + o.sub + '</div>' : '') + '</div>';
+    }
+
+    function computeCards() {
+      var all = (DATA && DATA.leads) || [];
+      // sendAll / skipAll span every tagged lead (for the Send-intro rate). The queue-scoped
+      // counts (pending / forEnrich / forDispatch / skip) exclude leads whose intro has already been sent;
+      // `sent` is the real send count (email_1st_date_sent set), NOT the enrichment flag.
+      var c = { pending: 0, forEnrich: 0, forManual: 0, forDispatch: 0, sent: 0, skip: 0, sendAll: 0, skipAll: 0 }, orgs = {}, oldest = null;
+      all.forEach(function (l) {
+        if (l.review === 'send') { c.sendAll++; }
+        else if (l.review === 'skip') { c.skipAll++; }
+        if (introSent(l)) { c.sent++; return; }       // intro email actually sent — leaves the queue
+        if (l.review === 'skip') c.skip++;
+        else if (hasEmail(l) && l.review === 'send') c.forDispatch++;   // any 'Send intro' (incl legacy sheet_remark) + email → dispatch
+        else if (needsEnrich(l)) c.forEnrich++;                         // status 'Send intro', no email, Hunter not yet run → enrichment
+        else if (needsManualEnrich(l)) c.forManual++;                   // Hunter ran, no email found → manual enrichment
+        else if (l.review === 'pending') {
+          c.pending++; if (l.org) orgs[l.org] = 1;
+          if (l.foundAt && (!oldest || l.foundAt < oldest)) oldest = l.foundAt;
+        }
+      });
+      c.orgs = Object.keys(orgs).length; c.oldest = oldest;
+      // Override the For dispatch / Intro sent cards with the dispatch-pipeline definitions
+      // (see dispatchBase): For dispatch = approved + email + not sent + NOT yet logged for
+      // dispatch (all lead types); Intro sent = cold leads from that base, logged AND AI-verified.
+      c.forDispatch = forDispatchLeads().length;
+      c.sent = introSentLeads().length;
+      var decided = c.sendAll + c.skipAll;
+      c.sendRate = decided > 0 ? Math.round((c.sendAll / decided) * 1000) / 10 : null;
+      return c;
+    }
+
+    function renderCards() {
+      var c = computeCards();
+      var cc = (DATA && DATA.cards) || {};   // server-computed counts (cold-outreach outcomes)
+      // Three groups: the review/dispatch funnel (all lead types), then the
+      // cold-outreach outcomes, then the social-media outcomes.
+      var atGlance = [
+        { label: 'To review', value: numfmt(c.pending), view: 'pending',
+          sub: c.pending ? (c.orgs + ' organisations' + (c.oldest ? ' · oldest ' + fmtDate(c.oldest) : '')) : 'All caught up 🎉',
+          info: 'Leads not yet tagged — waiting for Liv or Julienne to choose Send intro or Skip.' },
+        { label: 'For enrichment', value: numfmt(c.forEnrich), view: 'enrich', sub: 'Send intro — no email yet',
+          info: 'Leads whose status is Send intro and have no email address yet (status = \'Send intro\' AND email IS NULL). The enrichment step needs to find an email before they can be mailed; once it does they move to For dispatch.' },
+        { label: 'For manual enrichment', value: numfmt(c.forManual), view: 'manual', sub: 'Hunter found no email',
+          info: 'Leads approved for the intro (status = \'Send intro\') with no email, that Hunter already tried and couldn\'t find an address for (hunter_enrichment_datetime set) and aren\'t logged for dispatch. A reviewer types the email in by hand, or Skips the lead.' },
+        { label: 'For dispatch', value: numfmt(c.forDispatch), view: 'dispatch', sub: 'awaiting dispatch logging',
+          info: 'Leads approved for the intro (status or legacy sheet_remark = \'Send intro\') with an email found and the intro not sent yet (email_1st_date_sent IS NULL), that are NOT yet logged for dispatch (is_logged_for_dispatch is false or null). They wait to be logged for dispatch.' },
+        { label: 'Skipped', value: numfmt(c.skip), view: 'skip', sub: 'not pursued',
+          info: 'Leads tagged Skip and still in the queue — not pursued.' },
+        { label: 'Send-intro rate', value: c.sendRate == null ? '—' : c.sendRate + '%', sub: 'of reviewed leads',
+          info: 'All Send intro ÷ (all Send intro + all Skipped), across every reviewed lead. A low rate may mean the lead finder is surfacing the wrong contacts.' },
+      ];
+      var cold = [
+        { label: 'Cold intro sent', value: numfmt(c.sent), view: 'sent', sub: 'cold — logged for dispatch & verified',
+          info: 'Cold leads approved for the intro with an email found, logged for dispatch (is_logged_for_dispatch = true) and AI-verified (their email is in ai_verified_cold_leads with a thread_id).' },
+        { label: 'Responded', value: numfmt(cc.respondedCold), sub: 'cold leads who replied',
+          info: 'Cold alternate leads whose verified record is marked responded (ai_verified_cold_leads.status = \'8A\'), matched by email to cold alternate_leads.' },
+        { label: 'Bounced', value: numfmt(cc.bouncedCold), sub: 'cold intro emails bounced',
+          info: 'Cold alternate leads whose verified record is marked bounced (ai_verified_cold_leads.status = \'10A\'), matched by email to cold alternate_leads.' },
+      ];
+      var socMed = [
+        { label: 'Soc med intro sent', value: numfmt(cc.socMedIntroSent), sub: 'scraped soc med intros',
+          info: 'Scraped social-media lead records (ai_scraped_soc_med_leads) whose email belongs to a soc med alternate lead approved for the intro (lead_type = \'soc med\' AND status or sheet_remark = \'Send intro\').' },
+      ];
+      var groupHTML = function (list) { return '<div class="kpi-grid">' + list.map(kpiCard).join('') + '</div>'; };
+      document.getElementById('kpis').innerHTML =
+        groupHTML(atGlance) +
+        '<div class="kpi-group">Cold</div>' + groupHTML(cold) +
+        '<div class="kpi-group">Soc Med</div>' + groupHTML(socMed);
+      document.querySelectorAll('#kpis .kpi-click').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var v = el.getAttribute('data-view');
+          setView(VIEW === v ? 'queue' : v);
+        });
+      });
+    }
+
+    function setView(v) {
+      VIEW = v;
+      document.querySelectorAll('#viewSeg button').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-view') === v);
+      });
+      updateEnrichBtn();
+      renderCards(); renderTable();
+    }
+
+    // The Enrich button only shows on the For-enrichment view, for users who can
+    // tag, and only when there's actually something to enrich.
+    function updateEnrichBtn() {
+      var btn = document.getElementById('enrichBtn');
+      if (!btn) return;
+      var n = ((DATA && DATA.leads) || []).filter(needsEnrich).length;
+      var show = VIEW === 'enrich' && canReview() && n > 0;
+      btn.style.display = show ? 'inline-flex' : 'none';
+      btn.textContent = '✦ Enrich leads' + (show ? ' (' + n + ')' : '');
+    }
+
+    function reviewLabel(r) { return r === 'send' ? 'Send intro' : r === 'skip' ? 'Skip' : r === 'processed' ? 'Processed' : 'To review'; }
+    function reviewPill(r, row) {
+      var cls = r === 'send' ? 'pos' : r === 'skip' ? 'neg' : r === 'pending' ? 'partial' : '';
+      var who = row.reviewedBy ? ' title="' + esc('By ' + row.reviewedBy + (row.reviewedAt ? ' · ' + fmtDate(row.reviewedAt) : '')) + '"' : '';
+      return '<span class="pill ' + cls + '"' + who + '>' + esc(reviewLabel(r)) + '</span>';
+    }
+    // Show which pipeline stage a lead is at. The three stages are independent (see introSent).
+    function stageNote(row) {
+      if (introSent(row)) return '<div class="al-queue-note">✓ Intro email sent ' + esc(fmtDate(row.introEmailAt)) + '</div>';
+      if (row.review === 'send') {
+        if (hasEmail(row)) {                                                          // mailable, not yet sent
+          if (row.manuallyEnrichedBy) return '<div class="al-queue-note">✓ Email added manually — awaiting intro email</div>';
+          var conf = row.hunterConfidence != null ? ' <span class="muted">(Hunter ' + row.hunterConfidence + '%)</span>' : '';
+          return '<div class="al-queue-note">✓ Email found — awaiting intro email' + conf + '</div>';
+        }
+        if (hunterEnriched(row) || row.processed)                                     // enrichment ran, no address — stuck
+          return '<div class="al-queue-note">⚠ Hunter found no email' + (row.hunterEnrichedAt ? ' · ' + esc(fmtDate(row.hunterEnrichedAt)) : '') + '</div>';
+        return '<div class="al-queue-note">⏳ Awaiting enrichment (no email yet)</div>';  // still queued for enrichment
+      }
+      return '';
+    }
+    // Inline "type the email by hand" action — only on the For-manual-enrichment
+    // view, for leads Hunter couldn't find an address for, for taggers.
+    function manualEmailCell(row) {
+      if (VIEW !== 'manual' || !needsManualEnrich(row) || !canReview()) return '';
+      return '<div class="al-manual">' +
+        '<input type="email" class="al-manual-input" data-id="' + row.id + '" placeholder="name@company.com" autocomplete="off">' +
+        '<button type="button" class="al-manual-save" data-id="' + row.id + '">Save</button></div>';
+    }
+    function decisionCell(v, row) {
+      // Read-only once the lead is in flight (intro sent, or enriched with an email = For dispatch).
+      // Enrichment-stage leads stay editable. Show the tag pill + the stage note when locked.
+      if (!editableRow(row)) {
+        return reviewPill(row.review === 'processed' ? 'processed' : row.review, row) + stageNote(row);
+      }
+      if (!canReview()) return reviewPill(row.review, row) + stageNote(row);
+      var sel = row.review === 'send' ? 'send' : row.review === 'skip' ? 'skip' : '';
+      return '<select class="al-select' + (sel ? ' is-' + sel : '') + '" data-id="' + row.id + '">' +
+        '<option value=""' + (sel === '' ? ' selected' : '') + '>— choose —</option>' +
+        '<option value="send"' + (sel === 'send' ? ' selected' : '') + '>Send intro</option>' +
+        '<option value="skip"' + (sel === 'skip' ? ' selected' : '') + '>Skip</option></select>' +
+        manualEmailCell(row) + stageNote(row);
+    }
+    function contactCell(v, row) {
+      var role = row.role ? '<div class="muted" style="font-size:12px">' + esc(row.role) + '</div>' : '';
+      return txt(row.name) + role;
+    }
+    function typePill(v) {
+      return v === 'cold' ? '<span class="pill partial">Cold</span>' : v === 'soc med' ? '<span class="pill pos">Social media</span>' : txt(v);
+    }
+
+    function renderTable() {
+      var rows = viewRows();
+      renderSortableTable('leadsRows', rows, [
+        { key: 'review', label: 'Decision', render: decisionCell, text: function (v, r) { return reviewLabel(r.review); } },
+        { key: 'org', label: 'Organisation', render: txt },
+        { key: 'name', label: 'Contact', render: contactCell, text: function (v, r) { return (r.name || '') + ' ' + (r.role || ''); } },
+        { key: 'leadType', label: 'Found via', render: typePill, text: function (v) { return v || ''; } },
+        { key: 'foundAt', label: 'Date found', unit: 'date' },
+        { key: 'introEmailAt', label: 'Intro email date', unit: 'date' },
+        //{ key: 'reviewedBy', label: 'Reviewed by', render: function (v) { return v ? esc(v.split('@')[0]) : '—'; }, text: function (v) { return v || ''; } },
+      ], {
+        searchPlaceholder: 'Search leads (organisation, contact, role)…',
+        sortKey: 'foundAt', sortDir: 'desc',
+        pageSize: 25,
+        stateStore: TABLE_STATE,
+        rowClass: function (r) { return r.review === 'pending' ? 'al-pending-row' : r.review === 'send' ? 'al-send-row' : r.review === 'skip' ? 'al-skip-row' : ''; },
+        emptyText: VIEW === 'queue' ? 'Queue is empty — every lead has had its intro sent.'
+          : VIEW === 'pending' ? 'Nothing to review — all caught up.'
+          : VIEW === 'enrich' ? 'Nothing waiting — every approved lead has an email.'
+          : VIEW === 'manual' ? 'Nothing to enter by hand — Hunter found an address for every approved lead.'
+          : VIEW === 'dispatch' ? 'Nothing waiting — every lead has been logged for dispatch.'
+          : VIEW === 'sent' ? 'None yet — no cold leads are logged for dispatch and verified.'
+          : 'No leads match this filter.',
+        onCount: function (shown, total) {
+          var el = document.getElementById('alCount');
+          if (el) el.textContent = shown === total ? (total + ' leads') : (shown + ' of ' + total + ' leads');
+        },
+      });
+    }
+
+    function onDecision(sel) {
+      // id comes back from Postgres as a bigint STRING, so compare as strings
+      // (and send the string in the URL — the server coerces it with Number()).
+      var id = sel.getAttribute('data-id'), val = sel.value || null;
+      var row = DATA.leads.filter(function (l) { return String(l.id) === id; })[0];
+      if (!row) return;
+      sel.disabled = true;
+      postJSON('/api/sales/alternate-leads/' + id + '/review', { decision: val }).then(function (out) {
+        row.review = out.review; row.remark = out.remark || '';
+        row.reviewedBy = out.reviewedBy; row.reviewedAt = out.reviewedAt;
+        renderCards(); renderTable();
+      }).catch(function (err) {
+        sel.disabled = false;
+        sel.value = row.review === 'send' || row.review === 'skip' ? row.review : '';
+        alert('Could not save: ' + err.message);
+      });
+    }
+
+    // Save a manually-typed email for a For-manual-enrichment lead.
+    function onManualSave(btn) {
+      var id = btn.getAttribute('data-id');
+      var input = document.querySelector('.al-manual-input[data-id="' + id + '"]');
+      if (!input) return;
+      var email = (input.value || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { input.focus(); input.classList.add('is-bad'); return; }
+      input.classList.remove('is-bad');
+      var row = DATA.leads.filter(function (l) { return String(l.id) === id; })[0];
+      if (!row) return;
+      btn.disabled = true; input.disabled = true;
+      postJSON('/api/sales/alternate-leads/' + id + '/manual-email', { email: email }).then(function (out) {
+        row.email = out.email; row.manualEnrichedAt = out.manualEnrichedAt; row.manuallyEnrichedBy = out.manuallyEnrichedBy;
+        renderCards(); renderTable(); updateEnrichBtn();
+      }).catch(function (err) {
+        btn.disabled = false; input.disabled = false;
+        alert('Could not save: ' + err.message);
+      });
+    }
+
+    // ----- Hunter.io enrichment modal -------------------------------------
+    var ENRICH = { phase: 'select', credits: null, candidates: [], selected: {}, results: null, error: '' };
+
+    function selectedIds() {
+      return ENRICH.candidates.filter(function (l) { return ENRICH.selected[l.id]; }).map(function (l) { return l.id; });
+    }
+    function remainingCredits() { return (ENRICH.credits && ENRICH.credits.configured) ? (ENRICH.credits.remaining || 0) : 0; }
+
+    function openEnrichModal() {
+      if (!canReview()) return;
+      ENRICH.phase = 'select';
+      ENRICH.results = null; ENRICH.error = '';
+      ENRICH.candidates = ((DATA && DATA.leads) || []).filter(needsEnrich);
+      ENRICH.selected = {};
+      ENRICH.credits = null;              // loading
+      renderEnrichModal();
+      fetchJSON('/api/sales/alternate-leads/enrich/credits').then(function (c) {
+        ENRICH.credits = c;
+        var rem = (c && c.configured) ? (c.remaining || 0) : 0;
+        ENRICH.candidates.forEach(function (l, i) { ENRICH.selected[l.id] = i < rem; });  // tick only up to remaining
+        renderEnrichModal();
+      }).catch(function (err) {
+        ENRICH.credits = { configured: false };
+        ENRICH.error = err.message;
+        renderEnrichModal();
+      });
+    }
+
+    function closeEnrichModal() {
+      var ov = document.getElementById('enrichOverlay');
+      if (ov) ov.remove();
+      document.removeEventListener('keydown', onEnrichKey);
+    }
+    function onEnrichKey(e) { if (e.key === 'Escape' && ENRICH.phase !== 'running') closeEnrichModal(); }
+
+    function pickRowHTML(l) {
+      var r = ENRICH.results && ENRICH.results[l.id];
+      var cls = 'al-pick-row' + (r ? (r.found ? ' res-found' : ' res-none') : '');
+      var meta = [l.org, l.role].filter(Boolean).map(esc).join(' · ');
+      var checked = ENRICH.selected[l.id] ? ' checked' : '';
+      var disabled = (ENRICH.phase !== 'select') ? ' disabled' : '';
+      var res = '';
+      if (r) {
+        res = r.error ? '<div class="al-res none">⚠ ' + esc(r.error) + '</div>'
+          : r.found ? '<div class="al-res found">✓ ' + esc(r.email) + (r.score != null ? ' (' + r.score + '%)' : '') + '</div>'
+          : '<div class="al-res none">✗ no email found</div>';
+      }
+      return '<li class="' + cls + '" data-id="' + l.id + '">' +
+        '<input type="checkbox" data-id="' + l.id + '"' + checked + disabled + '>' +
+        '<div><div class="who">' + txt(l.name) + '</div>' +
+        (meta ? '<div class="meta">' + meta + '</div>' : '') + res + '</div></li>';
+    }
+
+    function renderEnrichModal() {
+      var ov = document.getElementById('enrichOverlay');
+      if (!ov) {
+        ov = document.createElement('div');
+        ov.id = 'enrichOverlay'; ov.className = 'al-modal-overlay';
+        document.body.appendChild(ov);
+        document.addEventListener('keydown', onEnrichKey);
+        ov.addEventListener('click', function (e) { if (e.target === ov && ENRICH.phase !== 'running') closeEnrichModal(); });
+      }
+      var c = ENRICH.credits, body, foot;
+
+      if (c === null) {                                   // still loading credits
+        body = '<div class="al-modal-msg">Checking Hunter.io credits…</div>';
+        foot = '<div class="spacer"></div><button type="button" class="al-btn-ghost" data-act="close">Close</button>';
+      } else if (!c.configured) {                         // no API key
+        body = '<div class="al-modal-msg err">Hunter.io isn’t configured' + (ENRICH.error ? ': ' + esc(ENRICH.error) : '.') +
+          '</div><div class="al-modal-msg">Set the <code>HUNTER_API_KEY</code> environment variable (Secret Manager / .env) to enable enrichment.</div>';
+        foot = '<div class="spacer"></div><button type="button" class="al-btn-ghost" data-act="close">Close</button>';
+      } else {
+        var rem = remainingCredits(), sel = selectedIds().length, over = sel > rem, done = ENRICH.phase === 'done';
+        var note = done
+          ? '<p class="al-credits-note">Enriched ' + (ENRICH.results ? Object.keys(ENRICH.results).filter(function (k) { return ENRICH.results[k].found; }).length : 0) +
+              ' of ' + (ENRICH.results ? Object.keys(ENRICH.results).length : 0) + ' lead(s). Found emails are now in <strong>For dispatch</strong>.</p>'
+          : '<p class="al-credits-note' + (over ? ' warn' : '') + '">Each lead uses 1 Hunter credit' +
+              (over ? ' — you’ve selected more than your remaining credits. Unselect ' + (sel - rem) + '.' : '. Don’t select more than the credits you have left.') + '</p>';
+        var list = ENRICH.candidates.length
+          ? '<div class="al-pick-head"><span>Review the leads to enrich — untick any you want to skip</span>' +
+              (ENRICH.phase === 'select' ? '<span><a data-act="all">Select all</a><a data-act="none">Clear</a></span>' : '') + '</div>' +
+              '<ul class="al-pick-list">' + ENRICH.candidates.map(pickRowHTML).join('') + '</ul>'
+          : '<div class="al-modal-msg">Nothing to enrich — every approved lead already has an email or has been through Hunter.</div>';
+        body = '<div class="al-credits"><span class="n">' + rem + '</span><span class="lbl">Hunter credits remaining' +
+          (c.plan ? ' · ' + esc(c.plan) + ' plan' : '') + '</span></div>' + note + list +
+          (ENRICH.error ? '<div class="al-modal-msg err">' + esc(ENRICH.error) + '</div>' : '');
+        if (done) {
+          foot = '<span class="sel-count">' + rem + ' credits left</span><div class="spacer"></div>' +
+            '<button type="button" class="al-btn-primary" data-act="close">Done</button>';
+        } else {
+          var busy = ENRICH.phase === 'running';
+          var disAttr = (busy || sel === 0 || over) ? ' disabled' : '';
+          foot = '<span class="sel-count">' + sel + ' selected' + (over ? ' / ' + rem + ' credits' : '') + '</span><div class="spacer"></div>' +
+            '<button type="button" class="al-btn-ghost" data-act="close"' + (busy ? ' disabled' : '') + '>Cancel</button>' +
+            '<button type="button" class="al-btn-primary" data-act="proceed"' + disAttr + '>' +
+              (busy ? 'Enriching…' : 'Proceed' + (sel ? ' (' + sel + ')' : '')) + '</button>';
+        }
+      }
+
+      ov.innerHTML = '<div class="al-modal" role="dialog" aria-modal="true">' +
+        '<div class="al-modal-head"><h3>Enrich leads with Hunter.io</h3>' +
+          '<button type="button" class="close" data-act="close" aria-label="Close">×</button></div>' +
+        '<div class="al-modal-body">' + body + '</div>' +
+        '<div class="al-modal-foot">' + foot + '</div></div>';
+
+      ov.querySelectorAll('[data-act]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          var act = el.getAttribute('data-act');
+          if (act === 'close') closeEnrichModal();
+          else if (act === 'proceed') runEnrich();
+          else if (act === 'all') { ENRICH.candidates.forEach(function (l) { ENRICH.selected[l.id] = true; }); renderEnrichModal(); }
+          else if (act === 'none') { ENRICH.selected = {}; renderEnrichModal(); }
+        });
+      });
+      ov.querySelectorAll('.al-pick-row input[type=checkbox]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          ENRICH.selected[cb.getAttribute('data-id')] = cb.checked;
+          renderEnrichModal();
+        });
+      });
+    }
+
+    function runEnrich() {
+      var ids = selectedIds();
+      if (!ids.length) return;
+      ENRICH.phase = 'running'; ENRICH.error = '';
+      renderEnrichModal();
+      postJSON('/api/sales/alternate-leads/enrich', { ids: ids }).then(function (out) {
+        ENRICH.results = {};
+        (out.results || []).forEach(function (r) { ENRICH.results[String(r.id)] = r; });
+        // keep only the processed leads visible in the results list, in their original order
+        ENRICH.candidates = ENRICH.candidates.filter(function (l) { return ENRICH.results[String(l.id)]; });
+        if (out.credits) ENRICH.credits = { configured: true };
+        if (out.credits) Object.assign(ENRICH.credits, out.credits);
+        ENRICH.phase = 'done';
+        renderEnrichModal();
+        loadData();   // refresh cards/table so enriched leads move to For dispatch
+      }).catch(function (err) {
+        ENRICH.phase = 'select'; ENRICH.error = err.message;
+        renderEnrichModal();
+      });
+    }
+
+    function loadData() {
+      fetchJSON('/api/sales/alternate-leads').then(function (data) {
+        DATA = data;
+        var note = document.getElementById('alRoleNote');
+        note.textContent = data.canReview
+          ? 'Choose Send intro or Skip in the Decision column — it saves instantly. Pick "— choose —" to undo.'
+          : 'View only — only Liv, Julienne and James can tag leads.';
+        document.getElementById('alAsOf').textContent = data.meta && data.meta.status === 'pending' ? 'Needs setup' : '';
+        if (data.meta && data.meta.status === 'pending') {
+          document.getElementById('kpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Needs setup</strong><span>' +
+            esc(data.meta.note || 'Data source not configured.') + '</span></div>';
+          return;
+        }
+        renderCards(); renderTable(); updateEnrichBtn();
+      }).catch(function (err) {
+        document.getElementById('kpis').innerHTML = '<div class="needs-setup" style="grid-column:1/-1"><strong>Couldn’t load alternate leads</strong><span>' +
+          esc(err.message) + '</span></div>';
+      });
+    }
+
+    initPage('sales');
+    renderSalesSidebar('alternate');
+    fillHeadInfo();
+    if (currentUser()) {
+      document.querySelectorAll('#viewSeg button').forEach(function (b) {
+        b.addEventListener('click', function () { setView(b.getAttribute('data-view')); });
+      });
+      document.getElementById('leadsRows').addEventListener('change', function (e) {
+        if (e.target && e.target.classList.contains('al-select')) onDecision(e.target);
+      });
+      document.getElementById('leadsRows').addEventListener('click', function (e) {
+        if (e.target && e.target.classList.contains('al-manual-save')) onManualSave(e.target);
+      });
+      document.getElementById('leadsRows').addEventListener('keydown', function (e) {
+        if (e.target && e.target.classList.contains('al-manual-input') && e.key === 'Enter') {
+          var btn = document.querySelector('.al-manual-save[data-id="' + e.target.getAttribute('data-id') + '"]');
+          if (btn) onManualSave(btn);
+        }
+      });
+      document.getElementById('enrichBtn').addEventListener('click', openEnrichModal);
+      loadData();
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+## main task:
+- create a new website to contain all sales leads for review. transfer the tabs_list from dashboard_proj to this new website.
+- see dashboard_proj for reference
+
+**tabs_list:**
+1. alternate_leads.html
+2. insta_leads.html
+3. education_leads.html
+
+**dashboard_proj:**
+C:\Users\Cloverly\claude_code\dashboard

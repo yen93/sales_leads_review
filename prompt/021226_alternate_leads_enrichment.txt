@@ -1,0 +1,6 @@
+## main task: update alternate_leads.html
+- add an "Enrich" button that is only visible when we click on the "For Enrichment" Card
+- once clicked, there should be a pop up saying how much is left in the hunter io credits and a note saying "dont exceed this number of leads bla bla something."
+- we should be able to review the leads to enrich. so on each row, there should be a checkbox where we can untick the leads to exclude if any. only number of leads <= remaining hunter creds are ticked by default.
+- there should be a proceed button in the enrichment pop up page. 
+- leads to be enriched should use hunter io credits and update the db table to populate the found email address for each specified name approved.

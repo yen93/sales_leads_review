@@ -1,0 +1,15 @@
+## main task: update alternate_leads.html
+- rename "Intro sent" card to "Cold intro sent"
+- add new card for soc_med_intro_sent
+- rearrange the cards, group them into "At a glance", "Cold", "Soc Med"
+
+**soc_med_intro_sent:**
+select * from ai_scraped_soc_med_leads
+where email in (
+  select email from alternate_leads
+  where lead_type = 'soc med'
+  and (
+    status = 'Send intro'
+    or sheet_remark = 'Send intro'
+  ) 
+)

@@ -1,0 +1,40 @@
+# ============================================================================
+# Deploy updates to the Sales Leads Review Cloud Run service.
+# Paste this whole block into PowerShell and run it.
+#
+# Use this for ONGOING UPDATES (code changes). Cloud Run keeps the env vars and
+# secrets from the first deploy, so no --set-env-vars / --update-secrets needed.
+# ============================================================================
+
+& "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" run deploy sales-leads-review `
+  --source "C:\Users\Cloverly\claude_code\sales_leads_review" `
+  --region australia-southeast1
+
+# After it finishes it prints the Service URL:
+#   https://sales-leads-review-659687081407.australia-southeast1.run.app
+
+
+# ============================================================================
+# ONE-TIME ONLY — wire the Hunter.io API key into the service.
+# The Alternate Leads "Enrich" feature reads env var HUNTER_API_KEY. The secret
+# already lives in Secret Manager (project claudegwscli-502400) as
+# "hunter-io-api-key". Run this block ONCE to map it onto the service; after that
+# it persists and the plain deploy block above is all you need.
+#
+# --update-secrets ADDS this mapping and leaves the existing env/secrets intact.
+# (If gcloud says the secret isn't found, confirm its exact name with:
+#    gcloud secrets list --project claudegwscli-502400 --filter="name~hunter")
+# ============================================================================
+
+& "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" run deploy sales-leads-review `
+  --source "C:\Users\Cloverly\claude_code\sales_leads_review" `
+  --region australia-southeast1 `
+  --update-secrets "HUNTER_API_KEY=hunter-io-api-key:latest"
+
+# If that deploy fails with a Secret Manager permission error, grant the Cloud
+# Run runtime service account access to the secret, then re-run the block above:
+#
+# & "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" secrets add-iam-policy-binding hunter-io-api-key `
+#   --project claudegwscli-502400 `
+#   --member "serviceAccount:659687081407-compute@developer.gserviceaccount.com" `
+#   --role roles/secretmanager.secretAccessor

@@ -1,0 +1,19 @@
+## main task: update alternate_leads.html
+- create a new card for all leads that hunter did not find emails for.
+- users should be able to action_list
+- add new_columns and update once the manual enrichment is saved by user
+
+**new_columns:**
+- add column manual_enrichment_datetime timestamptz
+- add column manually_enriched_by text 
+
+**action_list:**
+1. manually input email address 
+2. change decision to "skip"
+
+**for_manual_enrichment:**
+select * from alternate_leads
+where is_logged_for_dispatch is null
+and status = 'Send intro'
+and email is null
+and hunter_enrichment_datetime is not null

@@ -1,0 +1,14 @@
+node_modules/
+.env
+*.log
+npm-debug.log*
+.DS_Store
+*.pem
+*.key
+*token*.txt
+*creds*.txt
+*api_key*.txt
+*apikey*.txt
+hunter_io_api_key.txt
+secrets/
+service-account*.json

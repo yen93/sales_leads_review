@@ -1,0 +1,35 @@
+# Sales Leads Review
+
+Standalone full-stack site hosting the three sales lead-review queues (Alternate,
+Instagram, Education), carved out of `../dashboard`. Plain static HTML/JS in
+`public/`, Express in `server/`, Supabase Postgres via `pg`. See `README.md` and
+`as_built.txt` for the inventory. Small project: no `context/` tree yet; create one
+if this file grows past ~400 lines.
+
+## Architecture essentials
+- `server/index.js` mounts auth (`/api/*`) and `/api/sales/*` (requireAuth +
+  requireFullAccess), then serves `public/`.
+- Lead data modules in `server/metrics/*-leads.js` return the raw leads; most KPI
+  card counts are computed in the browser (`computeCards()` in each page), except
+  Alternate Leads' Responded/Bounced which the server computes.
+- Pages share `public/app.js` (auth, fetch helpers, sortable table, sidebar).
+- Run: `npm install`, set env (`.env.example`), `npm run dev` (port 8080). Without
+  GMAIL_APP_PASSWORD, login codes print to the server console.
+
+## Always-apply rules
+- **Never truncate. We only upsert in our syncs.** Never TRUNCATE/drop-reload/bulk
+  DELETE; review writes are in-place UPDATE + review-log INSERT.
+- Shares Supabase tables with `../dashboard`; changes here affect the same data.
+- Deploy: Cloud Run service `sales-leads-review` (australia-southeast1). The user
+  runs `deploy_updates.txt` themselves; do not deploy unless asked. Env/secrets
+  persist across redeploys.
+- Secret NAMES only: JWT_SECRET, SUPABASE_DB_URL, GMAIL_USER, GMAIL_APP_PASSWORD,
+  HUNTER_API_KEY. Never write values into files. (HUNTER_API_KEY powers the
+  Alternate Leads "Enrich" action; when unset, enrichment shows a not-configured
+  state. The secret already exists in Secret Manager as hunter-io-api-key; it is
+  wired onto the service with the ONE-TIME --update-secrets block in
+  deploy_updates.txt, after which it persists like the other secrets.)
+- Changes are made here only; the dashboard copy is not kept in sync unless asked.
+- Prompts for tasks live in `prompt/*.txt`; the user points at them by path.
+- Alternate Leads card definitions (For dispatch / Intro sent / Responded /
+  Bounced) are specified in `as_built.txt`; `thread_id` is NOT a sent marker.
