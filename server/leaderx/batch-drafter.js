@@ -58,10 +58,21 @@ const SEASONS = ['Summer', 'Autumn', 'Winter', 'Spring', 'Fall'];
 const SUBJECT = 'Leader X — March 2027';
 const FROM = 'James Castrission <james@myadventuregroup.com.au>';
 
-// Loaded once at startup.
-const TEMPLATE_HTML = fs.readFileSync(path.join(ROOT, 'email_draft.html'), 'utf8');
+// Runtime assets — loaded lazily and cached on first draft (NOT at import time),
+// so a missing asset degrades the drafter into a clear error instead of crashing
+// the whole server at startup ("a missing dependency degrades, never breaks").
 const PDF_FILENAME = 'LeaderX_March_2027.pdf';
-const PDF_BASE64 = fs.readFileSync(path.join(ROOT, 'server', 'assets', PDF_FILENAME)).toString('base64');
+let _templateHtml = null;
+let _pdfBase64 = null;
+
+function getTemplateHtml() {
+  if (_templateHtml == null) _templateHtml = fs.readFileSync(path.join(ROOT, 'email_draft.html'), 'utf8');
+  return _templateHtml;
+}
+function getPdfBase64() {
+  if (_pdfBase64 == null) _pdfBase64 = fs.readFileSync(path.join(ROOT, 'server', 'assets', PDF_FILENAME)).toString('base64');
+  return _pdfBase64;
+}
 
 // --- Helpers ----------------------------------------------------------------
 
@@ -95,7 +106,7 @@ function escHtml(s) {
 
 /** Fill the template for one recipient. albumUrl null → drop the album paragraph. */
 function renderEmailHtml({ firstName, folderYear, albumUrl }) {
-  let html = TEMPLATE_HTML;
+  let html = getTemplateHtml();
   if (albumUrl) {
     const link = `<a href="${escHtml(albumUrl)}" target="_blank" rel="noopener">here</a>`;
     html = html.replace(/hyperlink_placeholder/g, link);
@@ -141,7 +152,7 @@ function buildRawMessage({ to, html }) {
     'Content-Transfer-Encoding: base64',
     `Content-Disposition: attachment; filename="${PDF_FILENAME}"`,
     '',
-    chunk76(PDF_BASE64),
+    chunk76(getPdfBase64()),
     `--${boundary}--`,
     '',
   ];

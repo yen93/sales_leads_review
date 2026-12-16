@@ -7,5 +7,7 @@ COPY package.json ./
 RUN npm install --omit=dev
 COPY server/ ./server/
 COPY public/ ./public/
+# Email template consumed by the Leader X Batch Email Drafter (read at runtime).
+COPY email_draft.html ./
 EXPOSE 8080
 CMD ["node", "server/index.js"]
