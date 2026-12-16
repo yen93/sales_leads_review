@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Batch Email Drafter — MAG Sales Hub</title>
+  <link rel="stylesheet" href="app.css" />
+  <style>
+    .lx-note { font-size: 13px; color: var(--text-muted); margin: 0 0 18px; line-height: 1.55; max-width: 680px; }
+    .lx-form { max-width: 680px; display: flex; flex-direction: column; gap: 20px; }
+    .lx-field { display: flex; flex-direction: column; gap: 6px; }
+    .lx-label { font-size: 13px; font-weight: 700; color: var(--text); }
+    .lx-hint { font-size: 12px; color: var(--text-muted); }
+    .lx-input {
+      font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); width: 100%;
+    }
+    .lx-input:focus { outline: none; border-color: var(--accent); }
+    .lx-input[readonly] { opacity: .75; cursor: not-allowed; }
+
+    /* Folder multi-select dropdown */
+    .lx-dd { position: relative; }
+    .lx-dd-btn {
+      font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 10px; width: 100%;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      display: flex; align-items: center; gap: 8px; cursor: pointer; text-align: left;
+    }
+    .lx-dd-btn:hover { border-color: var(--accent); }
+    .lx-dd-btn .caret { margin-left: auto; color: var(--text-muted); }
+    .lx-dd-panel {
+      position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; right: 0;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: 0 16px 40px rgba(0,0,0,.22); padding: 8px; max-height: 320px; overflow-y: auto;
+    }
+    .lx-dd-actions { display: flex; gap: 12px; padding: 4px 6px 8px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+    .lx-dd-actions a { font-size: 12.5px; font-weight: 600; color: var(--accent); cursor: pointer; }
+    .lx-ck { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    .lx-ck:hover { background: var(--surface-2); }
+    .lx-ck input { width: 16px; height: 16px; cursor: pointer; }
+
+    .lx-submit {
+      font: inherit; font-size: 14px; font-weight: 700; padding: 11px 22px; border-radius: 10px;
+      border: none; background: var(--accent); color: #fff; cursor: pointer; align-self: flex-start;
+    }
+    .lx-submit:hover { filter: brightness(1.05); }
+    .lx-submit:disabled { opacity: .55; cursor: default; }
+
+    .lx-status { margin-top: 22px; max-width: 680px; font-size: 14px; }
+    .lx-status .box { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; background: var(--surface); }
+    .lx-status .box.err { border-color: var(--neg); }
+    .lx-status .box.ok { border-color: var(--pos); }
+    .lx-status h3 { margin: 0 0 8px; font-size: 15px; }
+    .lx-status ul { margin: 8px 0 0; padding-left: 18px; color: var(--text-muted); font-size: 13px; }
+    .lx-spin { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--border);
+      border-top-color: var(--accent); border-radius: 50%; animation: lxspin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    @keyframes lxspin { to { transform: rotate(360deg); } }
+    .needs-setup { border: 1px dashed var(--border); border-radius: 12px; padding: 18px; color: var(--text-muted); max-width: 680px; }
+    .needs-setup strong { display: block; color: var(--text); margin-bottom: 4px; }
+  </style>
+  <script>try { var t = localStorage.getItem('mag_theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> MAG Sales Hub</div>
+    <div class="spacer"></div>
+    <span class="user-chip" id="userName"></span>
+    <button class="icon-btn" id="themeBtn">☾ Dark</button>
+    <button class="icon-btn" id="logoutBtn">Sign out</button>
+  </header>
+
+  <div class="sales-layout">
+    <aside class="subnav" id="salesNav"></aside>
+    <main class="content">
+      <div class="toolbar">
+        <strong>Batch Email Drafter</strong>
+        <span class="head-info" data-info="Creates a personalised Leader X Gmail DRAFT (never sends) in James's mailbox for every recipient found in the Sheets inside the folders you pick. Column B of each sheet's first tab is the email, column C is the first name. The year and photo-album link come from the folder name (e.g. 'Autumn 2024'). You get an email when it finishes." data-src="Google Drive / Sheets → Gmail drafts (as James)"></span>
+      </div>
+
+      <p class="lx-note">
+        Pick one or more cohort folders. For each recipient (column B = email, column C = first name
+        in the first tab of every sheet in the folder) this drafts a personalised Leader X email with
+        the one-pager attached and leaves it in <strong>James's Gmail Drafts</strong> — nothing is sent.
+        The year and the “relive the adventure” photo-album link are taken from the folder name.
+      </p>
+
+      <div id="lxNotConfigured" hidden class="needs-setup">
+        <strong>Not connected yet</strong>
+        <span>Google access (Drive, Sheets and Gmail, as James) isn’t configured on the server, so folders can’t be listed and drafts can’t be created. Set the <code>GOOGLE_OAUTH_*</code> secrets to enable this tool.</span>
+      </div>
+
+      <form class="lx-form" id="lxForm" hidden>
+        <div class="lx-field">
+          <label class="lx-label" for="lxFolderBtn">Folders</label>
+          <span class="lx-hint">Tick the cohort folders to draft for.</span>
+          <div class="lx-dd">
+            <button type="button" class="lx-dd-btn" id="lxFolderBtn" aria-haspopup="true" aria-expanded="false">
+              <span id="lxFolderLabel">Select folders</span><span class="caret">▾</span>
+            </button>
+            <div class="lx-dd-panel" id="lxFolderPanel" hidden>
+              <div class="lx-dd-actions">
+                <a id="lxSelAll">Select all</a>
+                <a id="lxClear">Clear</a>
+              </div>
+              <div id="lxFolderList"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lx-field">
+          <label class="lx-label" for="lxRequester">Requester email</label>
+          <span class="lx-hint">Autofilled from your sign-in — you’ll get the completion summary here.</span>
+          <input class="lx-input" id="lxRequester" type="email" readonly />
+        </div>
+
+        <div class="lx-field">
+          <label class="lx-label" for="lxNotify">Other emails to notify on completion</label>
+          <span class="lx-hint">Optional. Separate multiple addresses with commas.</span>
+          <input class="lx-input" id="lxNotify" type="text" placeholder="e.g. liv@myadventuregroup.com.au, james@myadventuregroup.com.au" />
+        </div>
+
+        <button type="submit" class="lx-submit" id="lxSubmit">Draft emails</button>
+      </form>
+
+      <div class="lx-status" id="lxStatus" hidden></div>
+    </main>
+  </div>
+
+  <script src="app.js?v=26"></script>
+  <script>
+    var FOLDERS = [];          // [{id,name}]
+    var SELECTED = {};         // id -> true
+    var POLL = null;
+
+    function updateFolderLabel() {
+      var n = Object.keys(SELECTED).filter(function (k) { return SELECTED[k]; }).length;
+      document.getElementById('lxFolderLabel').textContent =
+        n === 0 ? 'Select folders' : n === 1 ? '1 folder selected' : n + ' folders selected';
+    }
+
+    function renderFolderList() {
+      var host = document.getElementById('lxFolderList');
+      if (!FOLDERS.length) { host.innerHTML = '<div class="lx-hint" style="padding:8px">No sub-folders found in the campaign folder.</div>'; return; }
+      host.innerHTML = FOLDERS.map(function (f) {
+        return '<label class="lx-ck"><input type="checkbox" data-id="' + esc(f.id) + '"' +
+          (SELECTED[f.id] ? ' checked' : '') + ' /> <span>' + esc(f.name) + '</span></label>';
+      }).join('');
+      host.querySelectorAll('input[type=checkbox]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          SELECTED[cb.getAttribute('data-id')] = cb.checked;
+          updateFolderLabel();
+        });
+      });
+    }
+
+    function openPanel() {
+      var panel = document.getElementById('lxFolderPanel');
+      var btn = document.getElementById('lxFolderBtn');
+      panel.hidden = false; btn.setAttribute('aria-expanded', 'true');
+      document.addEventListener('mousedown', onDocDown, true);
+      document.addEventListener('keydown', onKey, true);
+    }
+    function closePanel() {
+      var panel = document.getElementById('lxFolderPanel');
+      var btn = document.getElementById('lxFolderBtn');
+      panel.hidden = true; btn.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('mousedown', onDocDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    }
+    function onDocDown(e) {
+      var dd = document.querySelector('.lx-dd');
+      if (dd && !dd.contains(e.target)) closePanel();
+    }
+    function onKey(e) { if (e.key === 'Escape') closePanel(); }
+
+    function setStatus(html, cls) {
+      var box = document.getElementById('lxStatus');
+      box.hidden = false;
+      box.innerHTML = '<div class="box ' + (cls || '') + '">' + html + '</div>';
+    }
+
+    function renderJob(job) {
+      if (job.status === 'processing') {
+        setStatus('<h3><span class="lx-spin"></span>Drafting…</h3>' +
+          '<div class="lx-hint">Reading ' + esc((job.folders || []).join(', ')) +
+          ' and creating drafts. So far: ' + job.counts.drafted + ' drafted, ' +
+          job.counts.failed + ' failed. You can leave this page — a summary email will arrive when it’s done.</div>');
+        return;
+      }
+      clearInterval(POLL); POLL = null;
+      document.getElementById('lxSubmit').disabled = false;
+      if (job.status === 'error') {
+        setStatus('<h3>Run failed</h3><div class="lx-hint">' + esc(job.error || 'Unknown error.') + '</div>', 'err');
+        return;
+      }
+      var errs = (job.errors && job.errors.length)
+        ? '<ul>' + job.errors.map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' : '';
+      setStatus('<h3>Done — ' + job.counts.drafted + ' draft' + (job.counts.drafted === 1 ? '' : 's') + ' created</h3>' +
+        '<div class="lx-hint">' + job.counts.drafted + ' drafted · ' + job.counts.skipped +
+        ' skipped (duplicate) · ' + job.counts.failed + ' failed. Drafts are in James’s Gmail Drafts; ' +
+        'a summary email has been sent to you' + ((job.folders && job.folders.length) ? '' : '') + '.</div>' + errs, 'ok');
+    }
+
+    function pollJob(id) {
+      POLL = setInterval(function () {
+        fetchJSON('/api/sales/leaderx/jobs/' + encodeURIComponent(id))
+          .then(renderJob)
+          .catch(function (err) {
+            clearInterval(POLL); POLL = null;
+            document.getElementById('lxSubmit').disabled = false;
+            setStatus('<h3>Lost track of the run</h3><div class="lx-hint">' + esc(err.message) +
+              ' The drafting may still finish — watch for the completion email.</div>', 'err');
+          });
+      }, 2500);
+    }
+
+    function onSubmit(e) {
+      e.preventDefault();
+      var ids = Object.keys(SELECTED).filter(function (k) { return SELECTED[k]; });
+      if (!ids.length) { alert('Pick at least one folder.'); return; }
+      if (!confirm('Create Gmail drafts in James’s mailbox for every recipient in the ' + ids.length +
+        ' selected folder' + (ids.length === 1 ? '' : 's') + '? Nothing is sent — they’re left as drafts.')) return;
+
+      var notify = document.getElementById('lxNotify').value || '';
+      document.getElementById('lxSubmit').disabled = true;
+      setStatus('<h3><span class="lx-spin"></span>Starting…</h3>');
+      postJSON('/api/sales/leaderx/batch-draft', { folderIds: ids, notifyEmails: notify })
+        .then(function (out) { pollJob(out.jobId); })
+        .catch(function (err) {
+          document.getElementById('lxSubmit').disabled = false;
+          setStatus('<h3>Couldn’t start</h3><div class="lx-hint">' + esc(err.message) + '</div>', 'err');
+        });
+    }
+
+    function loadFolders() {
+      fetchJSON('/api/sales/leaderx/folders').then(function (data) {
+        if (!data.configured) {
+          document.getElementById('lxNotConfigured').hidden = false;
+          return;
+        }
+        FOLDERS = data.folders || [];
+        document.getElementById('lxForm').hidden = false;
+        var u = currentUser();
+        document.getElementById('lxRequester').value = u ? u.email : '';
+        renderFolderList();
+        updateFolderLabel();
+      }).catch(function (err) {
+        document.getElementById('lxNotConfigured').hidden = false;
+        document.getElementById('lxNotConfigured').querySelector('span').textContent =
+          'Could not load folders: ' + err.message;
+      });
+    }
+
+    initPage('sales');
+    renderSalesSidebar('batch-email-drafter');
+    fillHeadInfo();
+    if (currentUser()) {
+      document.getElementById('lxFolderBtn').addEventListener('click', function (e) {
+        e.stopPropagation();
+        var panel = document.getElementById('lxFolderPanel');
+        if (panel.hidden) openPanel(); else closePanel();
+      });
+      document.getElementById('lxSelAll').addEventListener('click', function () {
+        FOLDERS.forEach(function (f) { SELECTED[f.id] = true; }); renderFolderList(); updateFolderLabel();
+      });
+      document.getElementById('lxClear').addEventListener('click', function () {
+        SELECTED = {}; renderFolderList(); updateFolderLabel();
+      });
+      document.getElementById('lxForm').addEventListener('submit', onSubmit);
+      loadFolders();
+    }
+  </script>
+</body>
+</html>

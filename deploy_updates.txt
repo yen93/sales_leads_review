@@ -38,3 +38,37 @@
 #   --project claudegwscli-502400 `
 #   --member "serviceAccount:659687081407-compute@developer.gserviceaccount.com" `
 #   --role roles/secretmanager.secretAccessor
+
+
+# ============================================================================
+# ONE-TIME ONLY — wire Google access (Leader X → Batch Email Drafter).
+# The drafter reads the campaign Drive folder + each cohort Sheet and creates
+# Gmail DRAFTS as james@ via an OAuth refresh token (Drive/Sheets readonly +
+# Gmail compose). Prerequisite: mint a refresh token by consenting ONCE as
+# james@myadventuregroup.com.au over an OAuth client that allows these scopes:
+#     https://www.googleapis.com/auth/drive.readonly
+#     https://www.googleapis.com/auth/spreadsheets.readonly
+#     https://www.googleapis.com/auth/gmail.compose
+# (You can reuse the email_drafter OAuth client, but you must RE-CONSENT to add
+#  the Drive/Sheets scopes — the existing n8n/drafter refresh token is Gmail-only.)
+#
+# Then create the three secrets (once) and map them onto the service:
+#
+# echo -n "<client id>"     | gcloud secrets create google-oauth-client-id     --project claudegwscli-502400 --data-file=-
+# echo -n "<client secret>" | gcloud secrets create google-oauth-client-secret --project claudegwscli-502400 --data-file=-
+# echo -n "<refresh token>" | gcloud secrets create google-oauth-refresh-token --project claudegwscli-502400 --data-file=-
+
+# NOTE: --no-cpu-throttling (CPU always allocated) is REQUIRED here. The drafter
+# runs the batch as a background job that keeps working AFTER the HTTP response
+# returns; with Cloud Run's default per-request CPU, that work would be paused and
+# the run would stall. This flag persists once set.
+
+& "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd" run deploy sales-leads-review `
+  --source "C:\Users\Cloverly\claude_code\sales_leads_review" `
+  --region australia-southeast1 `
+  --no-cpu-throttling `
+  --update-secrets "GOOGLE_OAUTH_CLIENT_ID=google-oauth-client-id:latest,GOOGLE_OAUTH_CLIENT_SECRET=google-oauth-client-secret:latest,GOOGLE_OAUTH_REFRESH_TOKEN=google-oauth-refresh-token:latest"
+
+# As with Hunter, if a Secret Manager permission error appears, grant the runtime
+# service account roles/secretmanager.secretAccessor on each of the three secrets
+# and re-run the block above.

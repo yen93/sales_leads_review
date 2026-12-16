@@ -31,6 +31,20 @@ export const config = {
     // server/providers/hunter.js.
     apiKey: env.HUNTER_API_KEY || '',
   },
+  google: {
+    // OAuth (installed-app) client that acts AS james@myadventuregroup.com.au via a
+    // long-lived refresh token — the same pattern as email_drafter_edge_function,
+    // extended here with Drive + Sheets read scopes. Powers the Leader X Batch
+    // Email Drafter: lists the campaign Drive folder, reads each cohort Sheet, and
+    // creates Gmail drafts in James's mailbox. When unset, the drafter shows a
+    // "not configured" state. Consent (once, as James) must cover:
+    //   https://www.googleapis.com/auth/drive.readonly
+    //   https://www.googleapis.com/auth/spreadsheets.readonly
+    //   https://www.googleapis.com/auth/gmail.compose   (or gmail.modify)
+    oauthClientId: env.GOOGLE_OAUTH_CLIENT_ID || '',
+    oauthClientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET || '',
+    oauthRefreshToken: env.GOOGLE_OAUTH_REFRESH_TOKEN || '',
+  },
 };
 
 export function hasSource(name) {
@@ -41,6 +55,12 @@ export function hasSource(name) {
       return Boolean(config.email.gmailUser && config.email.gmailAppPassword);
     case 'hunter':
       return Boolean(config.hunter.apiKey);
+    case 'google':
+      return Boolean(
+        config.google.oauthClientId &&
+          config.google.oauthClientSecret &&
+          config.google.oauthRefreshToken
+      );
     default:
       return false;
   }

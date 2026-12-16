@@ -14,6 +14,7 @@ import { getAlternateLeads, setAlternateLeadReview, getAlternateEnrichCredits, e
 import { getEducationLeads, setEducationLeadReview, getEducationEnrichCredits, enrichEducationLeads, setEducationLeadManualEmail } from './metrics/education-leads.js';
 import { getEducationOutreach, addManualEducationLead, updateManualEducationLead, deleteManualEducationLead } from './metrics/education-outreach.js';
 import { getInstaLeads, setInstaLeadReview } from './metrics/insta-leads.js';
+import { listCampaignFolders, startBatchDraft, getJob } from './leaderx/batch-drafter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -315,6 +316,46 @@ sales.post('/insta-leads/:id/review', async (req, res) => {
     console.error('[sales:insta-leads review]', err);
     res.status(502).json({ error: 'Failed to save the review.', detail: err.message });
   }
+});
+
+// --- Leader X: Batch Email Drafter ---
+// Lists the campaign Drive folder's sub-folders for the page's multi-select, and
+// kicks off a background job that drafts (never sends) a personalised Gmail draft
+// per recipient in James's mailbox. Reads Drive/Sheets + writes Gmail drafts as
+// james@ via the Google OAuth provider; degrades to a "not configured" state when
+// Google isn't wired (parallels the Hunter enrichment convention).
+sales.get('/leaderx/folders', async (_req, res) => {
+  try {
+    res.json(await listCampaignFolders());
+  } catch (err) {
+    console.error('[sales:leaderx folders]', err);
+    res.status(502).json({ error: 'Failed to list campaign folders.', detail: err.message });
+  }
+});
+sales.post('/leaderx/batch-draft', async (req, res) => {
+  const folderIds = req.body && req.body.folderIds;
+  // notifyEmails may arrive as an array or a comma/space/newline-separated string.
+  let notifyEmails = (req.body && req.body.notifyEmails) || [];
+  if (typeof notifyEmails === 'string') notifyEmails = notifyEmails.split(/[\s,;]+/);
+  notifyEmails = (Array.isArray(notifyEmails) ? notifyEmails : []).map((e) => String(e).trim()).filter(Boolean);
+  try {
+    const out = await startBatchDraft({
+      folderIds,
+      requesterEmail: req.user.email, // authoritative — non-editable, from the token
+      notifyEmails,
+    });
+    res.json(out);
+  } catch (err) {
+    if (err.code === 'GOOGLE_NOT_CONFIGURED') return res.status(503).json({ error: 'Google access is not configured yet.' });
+    if (err.code === 'NO_FOLDERS') return res.status(400).json({ error: err.message });
+    console.error('[sales:leaderx batch-draft]', err);
+    res.status(502).json({ error: 'Failed to start the batch draft.', detail: err.message });
+  }
+});
+sales.get('/leaderx/jobs/:id', (req, res) => {
+  const job = getJob(req.params.id);
+  if (!job) return res.status(404).json({ error: 'Job not found (it may have expired on a server restart).' });
+  res.json(job);
 });
 
 app.use('/api/sales', sales);

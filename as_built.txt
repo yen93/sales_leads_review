@@ -1,6 +1,6 @@
 ================================================================================
-AS-BUILT — sales_leads_review
-Last updated: 2026-12-02 (education leads: manual lead entry + For dispatch edit/delete)
+AS-BUILT — MAG Sales Hub (repo: sales_leads_review)
+Last updated: 2026-12-16 (site renamed to MAG Sales Hub; service id sales-leads-review unchanged)
 ================================================================================
 
 SCRIPTS

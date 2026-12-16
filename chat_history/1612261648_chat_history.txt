@@ -1,0 +1,52 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-16
+Session: Rename the site from "Sales Leads Review" to "MAG Sales Hub", then compose a commit command
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Rename site from "Sales Leads Review" to "MAG Sales Hub".
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Grepped for "Sales Leads Review" (14 files). Decided to change display strings
+only and leave identifiers alone: package.json "name" and the Cloud Run service
+name (sales-leads-review), since renaming the service would mean a new service
+and URL.
+
+Edited to "MAG Sales Hub":
+- public/index.html, alternate_leads.html, education_leads.html,
+  insta_leads.html, login.html — <title> tags; top-bar .brand label on the three
+  leads pages; login <h1>.
+- server/lib/mailer.js — sender display name, subject and body (text + html) of
+  the sign-in code email.
+- README.md and CLAUDE.md headings, package.json description, header comments in
+  server/index.js, server/config.js, .env.example, and a note in
+  deploy_updates.txt.
+Left chat_history/ untouched (historical). Final grep confirmed only the old
+chat_history entries still contain the old name. No deploy performed. Asked
+whether the Cloud Run service/URL should be renamed too.
+
+--------------------------------------------------------------------------------
+USER:
+/cm — compose a one-line git commit command.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Ran git status and git diff --stat (14 modified files, plus untracked
+chat_history, email_draft.html and a prompt file). Output a single
+refactor-type commit command describing the rename and noting the service id
+is unchanged.
+
+--------------------------------------------------------------------------------
+USER:
+/dcp — save chat history and update docs (no git).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Saved this transcript, updated as_built.txt with the new site name, and checked
+CLAUDE.md and .gitignore. No git commands run.
+
+================================================================================
+END OF EXPORT
+================================================================================

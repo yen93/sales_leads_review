@@ -436,20 +436,30 @@ function renderAiAutomationSidebar(active) {
 }
 
 /* Sales left sidebar sub-nav. Fills the #salesNav <aside> on the Sales page and
-   its sub-pages (Conferences). `active` is the current page's key. Single source
-   of truth for the sub-nav list. */
+   its sub-pages. `active` is the current page's key. Single source of truth for
+   the sub-nav list.
+   The links are grouped under "main tabs" (rendered as section headings): the
+   existing lead queues sit under "Outbound"; the Leader X campaign tooling sits
+   under "Leader X". Each group is [title, items] where items are [key,label,href]. */
 function renderSalesSidebar(active) {
   var el = document.getElementById('salesNav');
   if (!el) return;
-  var items = [
-    ['alternate',   'Alternate Leads',     'alternate_leads.html'],
-    ['insta-leads', 'Instagram Leads',     'insta_leads.html'],
-    ['educ-leads',  'Education Leads',     'education_leads.html'],
+  var groups = [
+    ['Outbound', [
+      ['alternate',   'Alternate Leads', 'alternate_leads.html'],
+      ['insta-leads', 'Instagram Leads', 'insta_leads.html'],
+      ['educ-leads',  'Education Leads', 'education_leads.html'],
+    ]],
+    ['Leader X', [
+      ['batch-email-drafter', 'Batch Email Drafter', 'batch_email_drafter.html'],
+    ]],
   ];
-  el.innerHTML = items.map(function (it) {
-    var key = it[0], label = it[1], href = it[2];
-    var cls = 'subnav-link' + (key === active ? ' active' : '');
-    return '<a class="' + cls + '" href="' + href + '">' + label + '</a>';
+  el.innerHTML = groups.map(function (g) {
+    var links = g[1].map(function (it) {
+      var cls = 'subnav-link' + (it[0] === active ? ' active' : '');
+      return '<a class="' + cls + '" href="' + it[2] + '">' + esc(it[1]) + '</a>';
+    }).join('');
+    return '<div class="subnav-group">' + esc(g[0]) + '</div>' + links;
   }).join('');
 }
 
