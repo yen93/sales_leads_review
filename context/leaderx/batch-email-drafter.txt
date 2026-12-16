@@ -1,0 +1,48 @@
+LEADER X > BATCH EMAIL DRAFTER
+Source of truth for this topic. Prompt: prompt/161226_leader_x_batch_email_drafter.txt
+
+WHAT IT DOES
+Submit on public/batch_email_drafter.html starts a background job: for each ticked
+sub-folder of the Leader X Drive folder (id in DRIVE_FOLDER_ID, batch-drafter.js),
+read every Google Sheet's FIRST tab (col B = email, col C = first name; rows with
+no valid email, e.g. headers, are skipped), render email_draft.html per recipient,
+and create a Gmail DRAFT (never send) in james@'s mailbox with
+server/assets/LeaderX_March_2027.pdf attached. A summary email goes to the
+requester (from the JWT, never from the client) + notify addresses.
+
+PLACEHOLDERS (batch-drafter.js)
+- firstname_placeholder -> col C (falls back to "there").
+- years_placeholder -> currentYear - folder year ("2 years"; "a year" if <=1).
+- hyperlink_placeholder -> season photo album (PHOTO_ALBUMS, keyed "Season Year");
+  season/year parsed from the folder name. No album for that cohort -> the whole
+  "I thought you might enjoy ... relive the adventure." paragraph is removed.
+- To add an album: add a "Season YYYY" entry to PHOTO_ALBUMS.
+- Subject (not specified in the brief; default): "Leader X — March 2027".
+- One draft per email address per run (duplicates skipped, counted).
+
+AUTH / CONFIG
+server/providers/google.js: dependency-free; OAuth refresh token -> access token
+(cached). Env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN; scopes
+drive.readonly, spreadsheets.readonly, gmail.compose. The existing
+email_drafter refresh token is Gmail-only, so James must re-consent to add Drive +
+Sheets. Unset -> GET /leaderx/folders returns {configured:false} and the page shows
+"not connected yet" (POST returns 503).
+
+ROUTES (server/index.js, under requireAuth + requireFullAccess)
+GET /api/sales/leaderx/folders; POST /api/sales/leaderx/batch-draft
+{folderIds, notifyEmails}; GET /api/sales/leaderx/jobs/:id. Folder ids are
+validated against the real sub-folders of the campaign folder. No reviewer
+allowlist: any signed-in full-access user can submit.
+
+GOTCHAS
+- Jobs are an in-memory Map (lost on restart); the completion email is the
+  durable record. Cloud Run must run with --no-cpu-throttling or the background
+  work stalls after the HTTP response (set by the one-time block in
+  deploy_updates.txt).
+- Dockerfile copies only server/, public/ and email_draft.html. Reading any other
+  root file at runtime crashes the container. The template/PDF are read lazily
+  (first draft), NOT at import: an import-time read of email_draft.html caused a
+  Cloud Run "failed to start on PORT=8080" on 2026-12-16 before the COPY was added.
+- No dedupe against previously drafted emails across runs: re-submitting a folder
+  creates duplicate drafts.
+- Not yet verified end to end against live Google (credentials not provisioned).

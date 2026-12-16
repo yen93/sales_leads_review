@@ -18,6 +18,11 @@ if this file grows past ~400 lines.
   ones in the "For dispatch" view) and Automation Scraped Leads (the review
   queue). Each section is an IIFE with namespaced ids.
 - Pages share `public/app.js` (auth, fetch helpers, sortable table, sidebar).
+  Sidebar groups: Outbound (3 queues) / Leader X (Batch Email Drafter).
+- Leader X Batch Email Drafter: Drive folder -> Sheets -> Gmail DRAFTS (never
+  sends) as james@. Deep detail: `context/leaderx/batch-email-drafter.txt` (open
+  it before working here; update it, not this file). Dockerfile must COPY any
+  file read at runtime outside server/ and public/ (e.g. email_draft.html).
 - Run: `npm install`, set env (`.env.example`), `npm run dev` (port 8080). Without
   GMAIL_APP_PASSWORD, login codes print to the server console.
 
@@ -31,7 +36,8 @@ if this file grows past ~400 lines.
   runs `deploy_updates.txt` themselves; do not deploy unless asked. Env/secrets
   persist across redeploys.
 - Secret NAMES only: JWT_SECRET, SUPABASE_DB_URL, GMAIL_USER, GMAIL_APP_PASSWORD,
-  HUNTER_API_KEY. Never write values into files. (HUNTER_API_KEY powers the
+  HUNTER_API_KEY, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET,
+  GOOGLE_OAUTH_REFRESH_TOKEN. Never write values into files. (HUNTER_API_KEY powers the
   Alternate Leads "Enrich" action; when unset, enrichment shows a not-configured
   state. The secret already exists in Secret Manager as hunter-io-api-key; it is
   wired onto the service with the ONE-TIME --update-secrets block in

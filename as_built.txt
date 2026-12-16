@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — MAG Sales Hub (repo: sales_leads_review)
-Last updated: 2026-12-16 (site renamed to MAG Sales Hub; service id sales-leads-review unchanged)
+Last updated: 2026-12-16 (added Leader X > Batch Email Drafter; nav grouped into Outbound / Leader X)
 ================================================================================
 
 SCRIPTS
@@ -31,6 +31,20 @@ SCRIPTS
   deleteManualEducationLead (see MANUAL EDUCATION LEAD ENTRY below).
 - public/alternate_leads.html, insta_leads.html, education_leads.html — the three
   review pages (left-rail nav); app.js/app.css shared shell; login.html; index.html.
+- public/batch_email_drafter.html — Leader X > Batch Email Drafter page (folder
+  multi-select, read-only requester email, notify emails, submit, job polling).
+  Sidebar is grouped: Outbound (3 lead queues) / Leader X (renderSalesSidebar in app.js).
+- server/leaderx/batch-drafter.js — lists sub-folders of the Leader X Drive folder;
+  background job reads each Sheet's first tab (col B email, col C first name),
+  fills email_draft.html (firstname / years from folder year / season photo-album
+  link, else removes the album paragraph), creates Gmail DRAFTS (never sends) as
+  james@ with server/assets/LeaderX_March_2027.pdf attached, then emails a summary
+  to requester + notify list. Template/PDF read lazily. Jobs are in-memory.
+  Routes: GET /api/sales/leaderx/folders, POST /leaderx/batch-draft, GET /leaderx/jobs/:id.
+- server/providers/google.js — dependency-free Google REST client (OAuth refresh
+  token -> Drive/Sheets/Gmail). Requires: GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET /
+  _REFRESH_TOKEN (scopes drive.readonly, spreadsheets.readonly, gmail.compose).
+  Unset -> page shows "not connected yet".
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
   deployment_script.txt — original one-line deploy command.
 
@@ -140,6 +154,11 @@ EXTERNAL INTEGRATIONS
 - Supabase Postgres (project aivitcomiywiysrfwqxt) — pg pool; connection string in
   SUPABASE_DB_URL (Secret Manager).
 - Gmail SMTP — login-code emails; GMAIL_USER / GMAIL_APP_PASSWORD (Secret Manager).
+- Google APIs (Drive v3, Sheets v4, Gmail v1) — acting as james@ via OAuth refresh
+  token; env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN (Secret
+  Manager names google-oauth-client-id / -client-secret / -refresh-token, to be
+  created; one-time block in deploy_updates.txt, which also sets --no-cpu-throttling).
+  Used only by the Leader X Batch Email Drafter.
 - Google Cloud Run service sales-leads-review (project claudegwscli-502400,
   australia-southeast1): https://sales-leads-review-659687081407.australia-southeast1.run.app
   JWT_SECRET is a plain env var on the service (generated at first deploy).

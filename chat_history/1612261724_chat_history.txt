@@ -1,0 +1,57 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-16
+Session: Add Leader X > Batch Email Drafter tab (Outbound/Leader X nav grouping, Drive/Sheets -> Gmail drafts engine), fix Cloud Run startup crash
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/161226_leader_x_batch_email_drafter.txt: put all existing tabs
+under an "Outbound" main tab; add a "Leader X" main tab with a "Batch Email
+Drafter" tab. Tab fields: dropdown to tick/untick the folders in a Drive folder,
+Requester email (non-editable, autofilled), Other emails to notify on completion,
+and a submit button. On submit, draft email_draft.html for each email address
+(col 2 of the first tab of each sheet in each folder), with placeholders:
+firstname (col 3), years (from folder year), hyperlink (photo album per season;
+if the season has no album, remove the whole "I thought you might enjoy... relive
+the adventure" paragraph). One-pager PDF attached. Reference project
+batch_email_drafter (found empty).
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the prompt, email_draft.html, server/index.js, public/app.js, app.css, a
+sample page, config/auth/users/mailer. Found no Google API access in this project
+(only Gmail SMTP + Supabase). Looked at sibling projects batch_mailer (Apps
+Script, same flow) and email_drafter_edge_function (OAuth refresh token acting as
+james@) for precedent.
+
+Built the nav restructure first: renderSalesSidebar() now renders grouped
+sections (Outbound: Alternate/Instagram/Education; Leader X: Batch Email
+Drafter) with a .subnav-group heading style in app.css.
+
+Asked two questions. Answers: (1) Google auth = reuse james@ OAuth refresh token
+and add Drive/Sheets scopes; (2) one-pager = bundle the PDF into the repo.
+
+Then built: server/providers/google.js (dependency-free REST client: refresh-token
+exchange, Drive list, Sheets read, Gmail draft create/send); server/leaderx/
+batch-drafter.js (folder listing, background job, placeholder rules, MIME with PDF
+attachment, completion email); routes GET /api/sales/leaderx/folders, POST
+/leaderx/batch-draft, GET /leaderx/jobs/:id; config.google + hasSource('google');
+public/batch_email_drafter.html (folder multi-select, read-only requester, notify
+field, submit, progress polling); server/assets/LeaderX_March_2027.pdf; .env.example
+and a one-time deploy block (with --no-cpu-throttling) in deploy_updates.txt;
+bumped app.js to v=26. Verified placeholder rules against the real template and
+booted the server (auth gating 401, page 200).
+
+User ran /cm; supplied one-line commit command (feat(leaderx)...).
+
+User pasted a failed Cloud Run deploy: container failed to start on PORT=8080.
+Root cause: Dockerfile copies only server/ and public/, but the drafter read
+email_draft.html at module load, so the missing file crashed the server at
+startup. Fixed by copying email_draft.html in the Dockerfile and making the
+template/PDF reads lazy (first draft, not import). Verified import + boot.
+
+Then user ran /dcp (this export). No git commands were run; nothing deployed.
+
+================================================================================
+END OF EXPORT
+================================================================================
