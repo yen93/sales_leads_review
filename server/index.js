@@ -1,4 +1,4 @@
-// Sales Leads Review — a standalone slice of the MAG Metrics dashboard that
+// MAG Sales Hub — a standalone slice of the MAG Metrics dashboard that
 // hosts only the three lead-review queues (Alternate, Instagram, Education).
 //
 // Same passwordless (email-code) auth and the same per-user review permissions

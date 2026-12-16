@@ -1,6 +1,6 @@
 ================================================================================
 AS-BUILT — sales_leads_review
-Last updated: 2026-12-02 (education leads: manual tracker merged in via toggle)
+Last updated: 2026-12-02 (education leads: manual lead entry + For dispatch edit/delete)
 ================================================================================
 
 SCRIPTS
@@ -23,10 +23,12 @@ SCRIPTS
   poc_email + hunter_confidence + hunter_enrichment_datetime) and
   setEducationLeadManualEmail (poc_email + manual_enrichment_datetime +
   manually_enriched_by). Same auto+manual model as alternate_leads.
-- server/metrics/education-outreach.js — getEducationOutreach(): read-only
-  manually-added education outreach tracker (cards, funnel, status breakdown,
+- server/metrics/education-outreach.js — getEducationOutreach(): manually-added
+  education outreach tracker (cards incl. forDispatch, funnel, status breakdown,
   per-lead rows) from public.manually_found_educ_leads + educ_processed_messages +
-  public.status. Served at GET /api/sales/education-outreach (no review gate).
+  public.status. Served at GET /api/sales/education-outreach (adds canReview).
+  Also addManualEducationLead / updateManualEducationLead /
+  deleteManualEducationLead (see MANUAL EDUCATION LEAD ENTRY below).
 - public/alternate_leads.html, insta_leads.html, education_leads.html — the three
   review pages (left-rail nav); app.js/app.css shared shell; login.html; index.html.
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
@@ -107,14 +109,27 @@ EDUCATION LEADS PAGE — TWO SECTIONS (education_leads.html)
 - Top toggle (#sectionSeg): "Manually Added Leads" (DEFAULT) and "Automation
   Scraped Leads". Sections boot lazily on first show; each section's JS is an IIFE
   (Manual / Scraped) with namespaced ids (m* / s*).
-- Manually Added Leads: read-only tracker ported from ../dashboard
+- Manually Added Leads: tracker ported from ../dashboard
   education_outreach.html — Segment filter (All/Schools/Associations), KPI cards
-  (Total, Contacted, Responded, Reply rate, Bounced; Contacted/Responded/Bounced
-  filter the table), funnel bar + status doughnut charts (Chart.js, vendor/), and
-  an All-leads sortable table. The dashboard's Gemini AI-insights panel was
-  deliberately NOT ported (no Gemini secret on this service).
+  (Total, For dispatch, Contacted, Responded, Reply rate, Bounced; For dispatch/
+  Contacted/Responded/Bounced filter the table), funnel bar + status doughnut
+  charts (Chart.js, vendor/), and an All-leads sortable table. The dashboard's
+  Gemini AI-insights panel was deliberately NOT ported (no Gemini secret here).
 - Automation Scraped Leads: the existing review queue (tagging, Hunter
   enrichment, For manual, outcome cards) — behaviour unchanged.
+
+MANUAL EDUCATION LEAD ENTRY (Manually Added Leads section)
+- "+ Input new leads" button (#mAddBtn, reviewers only = canReviewEducLeads) opens
+  a modal: School / Association (account), Type dropdown (school|association),
+  First name, Last name, Role, Email. ALL SIX REQUIRED (client + server validated).
+  Stays open to add several; refreshes data after each.
+- POST /api/sales/education-outreach/leads → plain INSERT into
+  manually_found_educ_leads (status left NULL; id/created_at from defaults).
+- "For dispatch" card/view (data-view 'dispatch') = status IS NULL AND thread_id
+  IS NULL, i.e. just added, pipeline hasn't drafted/sent. In that view an Actions
+  column gives Edit (modal, PUT /api/sales/education-outreach/leads/:id) and
+  Delete (confirm, DELETE same path). Both SQL-guarded to fresh rows only; 409 once
+  the pipeline has started the lead. Single-row user action, not a sync.
 
 EXTERNAL INTEGRATIONS
 - Hunter.io (https://api.hunter.io/v2) — REST API, account credits + email-finder;
@@ -133,9 +148,10 @@ DATA STORES (shared with ../dashboard)
 - public.alternate_leads (+ alternate_leads_review_log), public.insta_stories
   (+ review log), public.auto_found_educ_leads (+ review log),
   public.ai_verified_cold_leads, public.dashboard_login_codes.
-- Read-only (manual education tracker): public.manually_found_educ_leads,
-  public.educ_processed_messages, public.status. The Cloud Run DB role must be
-  able to SELECT these.
+- Manual education tracker: public.manually_found_educ_leads (this app INSERTs,
+  and UPDATE/DELETEs fresh rows only), public.educ_processed_messages and
+  public.status (read-only). The Cloud Run DB role needs SELECT on all three plus
+  INSERT/UPDATE/DELETE on manually_found_educ_leads.
 
 OTHER
 - Deployed revision may lag the working tree: card changes made after the first

@@ -1,0 +1,40 @@
+## main_task: create new tab
+1. All Existing tabs Put it under an "Outbound" main tab
+2. Add another main tab called "Leader X"
+3. under "Leader X," create a tab called "Batch Email Drafter"
+4. apply tab_details to created tab.
+5. once submitted, draft email_draft for each email address in each sheet in each folder in drive_folder.
+6. see placeholder_rules
+7. find the email addresses in the 2nd column in the 1st tab of each sheet
+
+**placeholder_rules:**
+firstname_placeholder - 3rd col of each sheet
+years_placeholder - based on the folder year
+hyperlink_placeholder  - see photo_album. if the season that the recipient belongs to is not in the photo_album, then remove the entire paragraph (I thought you might enjoy... to relive the adventure.)
+
+**email_draft:**
+"C:\Users\Cloverly\claude_code\sales_leads_review\email_draft.html"
+
+**one_pager:**
+"C:\Users\Cloverly\Downloads\LeaderX_March_2027.pdf"
+
+**reference_proj:**
+C:\Users\Cloverly\claude_code\batch_email_drafter
+
+**tab_details:**
+1. add tab_fields
+2. submit button
+
+**tab_fields:**
+there should be a dropdown wherein we can tick/untick the folders inside drive_folder
+Requester email address (non editable; autofilled)
+Other emails to notify on completion
+
+**drive_folder:**
+https://drive.google.com/drive/u/0/folders/18kbfUNBNX764K8o1gEdiXwETRil-29JB
+
+**photo_album:**
+Autumn 2024: https://photos.google.com/share/AF1QipOVmFaWEudbqZAXX3nr75K8PL_EUJRympQaZ8sNdztRaligQTSIXWdHtN9I1W7AaA?key=U290MEFwNDdyRFNSUVkyLUJ0NDRXLU42V0k0SEpn
+Spring 2024: https://photos.google.com/share/AF1QipMHAEEQpJjwrGKC3NM-L71aA0DemCyg_ghK--XQjqLwdorOWHhDQnuFdjeW7atHkw?key=T3NyNUw2akxTODNwdEl6Ql95aFRieHNfOHYyYTNB
+Spring 2025: https://photos.google.com/share/AF1QipPN75E_tcapJaNgDUgXojuL3ZUPsnItiqpUrWrcEKrvZ7m1BBoBoZprXO5OLIQI6w?key=QXpiNndIc1hWVzBKeFZ6R3lrcUhTR3Y4ZEJDbldB
+Autumn 2026: https://photos.google.com/share/AF1QipOW1Yb75mS730TUQfJIA3sQvG2DwmJ4wx2GLnvgGoK4ccPzSA7mCQhFZgmB6vSuqA?key=MTRMdTdEa3hZR3pMVElTZmUyZWVoNTV6YzRmUEJ3

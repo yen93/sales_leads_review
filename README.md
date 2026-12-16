@@ -1,4 +1,4 @@
-# Sales Leads Review
+# MAG Sales Hub
 
 A standalone website that hosts the three sales **lead-review queues**, carved out
 of the main MAG Metrics dashboard so the sales team has a focused place to review

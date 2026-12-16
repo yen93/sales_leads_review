@@ -42,16 +42,16 @@ export async function sendLoginCode(email, code) {
     return;
   }
 
-  const from = `Sales Leads Review <${config.email.gmailUser}>`;
+  const from = `MAG Sales Hub <${config.email.gmailUser}>`;
   await getTransport().sendMail({
     from,
     to: email,
-    subject: `${code} is your Sales Leads Review sign-in code`,
+    subject: `${code} is your MAG Sales Hub sign-in code`,
     text:
-      `Your Sales Leads Review sign-in code is ${code}\n\n` +
+      `Your MAG Sales Hub sign-in code is ${code}\n\n` +
       `It is valid for 10 minutes. If you didn't request it, you can ignore this email.`,
     html:
-      `<p>Your Sales Leads Review sign-in code is:</p>` +
+      `<p>Your MAG Sales Hub sign-in code is:</p>` +
       `<p style="font-size:28px;font-weight:700;letter-spacing:4px;margin:12px 0">${code}</p>` +
       `<p style="color:#666">It is valid for 10 minutes. If you didn't request it, you can ignore this email.</p>`,
   });

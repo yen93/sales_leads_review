@@ -2,7 +2,7 @@
   "name": "sales-leads-review",
   "version": "1.0.0",
   "private": true,
-  "description": "Standalone Sales Leads Review site — the Alternate, Instagram and Education lead-review queues, with JWT email-code auth and live Supabase data. Deployable to Cloud Run.",
+  "description": "Standalone MAG Sales Hub site — the Alternate, Instagram and Education lead-review queues, with JWT email-code auth and live Supabase data. Deployable to Cloud Run.",
   "type": "module",
   "engines": {
     "node": ">=20"

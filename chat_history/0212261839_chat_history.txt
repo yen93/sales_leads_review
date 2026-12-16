@@ -1,0 +1,82 @@
+================================================================================
+CHAT HISTORY EXPORT — 2026-12-02
+Session: Education Leads — manual lead entry form, then For dispatch card with edit/delete
+================================================================================
+
+--------------------------------------------------------------------------------
+USER:
+Pointed at prompt/021226_educ_leads_manual_input.txt: on education_leads.html add
+an "input new leads" button; user inputs fields_list (email, firstname, lastname,
+role, account shown as "School/Association", school_or_association dropdown);
+submitted rows are inserted into manually_found_educ_leads.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Read the prompt, server/metrics/education-outreach.js, server/index.js,
+public/education_leads.html, server/users.js, server/providers/supabase.js and the
+app.js helpers (fetchJSON/postJSON/esc/fmtDate). Inspected the live
+manually_found_educ_leads schema via Supabase (id identity, created_at default
+now(), status/draft_id/thread_id nullable; school_or_association values 'school' /
+'association'; existing statuses 4B/8A/10A).
+
+Implemented:
+- server/metrics/education-outreach.js: addManualEducationLead() — parameterised
+  INSERT (id/created_at from defaults, status left NULL).
+- server/index.js: GET /api/sales/education-outreach now returns canReview;
+  POST /api/sales/education-outreach/leads gated by canReviewEducLeads
+  (Liv/Julienne/James).
+- public/education_leads.html: "+ Input new leads" button (reviewers only) in the
+  All leads header, modal form (School/Association, Type dropdown, first/last name,
+  role, email), stays open to add several, refreshes data after each add.
+Verified: node --check on server files; INSERT tested in a rolled-back transaction.
+I had made email optional and flagged it.
+
+--------------------------------------------------------------------------------
+USER:
+All fields specified are required.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Made all six fields required on both server (distinct 400 messages per field) and
+client (required attrs + validation order). Syntax checks pass.
+
+--------------------------------------------------------------------------------
+USER:
+/cm — assistant produced a one-line feat(education-leads) commit message for the
+input form (no git commands run beyond status/diff).
+
+--------------------------------------------------------------------------------
+USER:
+Add a "For dispatch" card in the manual educ leads tab showing all leads just
+manually added, with an option to delete or edit.
+
+--------------------------------------------------------------------------------
+ASSISTANT:
+Defined "For dispatch" = status IS NULL AND thread_id IS NULL (fresh, pipeline has
+not drafted/sent). Implemented:
+- education-outreach.js: thread_id selected; classify() adds stage 'for_dispatch'
+  and forDispatch/firstname/lastname fields; cards.forDispatch count; shared
+  validateManualLead(); updateManualEducationLead() and
+  deleteManualEducationLead(), both SQL-guarded to fresh rows.
+- index.js: PUT and DELETE /api/sales/education-outreach/leads/:id (reviewer
+  gated, 409 when no longer fresh); manualLeadError() helper.
+- education_leads.html: For dispatch KPI card + filter, Actions column
+  (Edit/Delete) in that view, modal reused for edit (PUT), confirm() on delete,
+  fetchJSON2 helper for PUT/DELETE, stage added to charts/filter chip, CSS.
+Verified: node --check; all 4 inline scripts parse; guard behaviour confirmed in a
+rolled-back DO block (fresh update/delete = 1 row, non-fresh = 0). One earlier
+combined-CTE test gave a false negative (shared snapshot) and was redone
+sequentially. Noted the single-row guarded delete is not a sync, so the
+no-truncate rule is respected.
+
+--------------------------------------------------------------------------------
+USER:
+/cm again — assistant produced a commit line for the For dispatch change.
+
+--------------------------------------------------------------------------------
+USER:
+/dcp — save chat, update as_built.txt / CLAUDE.md / .gitignore without git.
+
+================================================================================
+END OF EXPORT
+================================================================================

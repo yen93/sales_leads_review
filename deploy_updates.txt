@@ -1,5 +1,5 @@
 # ============================================================================
-# Deploy updates to the Sales Leads Review Cloud Run service.
+# Deploy updates to the MAG Sales Hub Cloud Run service (sales-leads-review).
 # Paste this whole block into PowerShell and run it.
 #
 # Use this for ONGOING UPDATES (code changes). Cloud Run keeps the env vars and

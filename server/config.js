@@ -1,4 +1,4 @@
-// Central config for the Sales Leads Review site — reads credentials from the
+// Central config for the MAG Sales Hub site — reads credentials from the
 // environment. On Cloud Run these come from Secret Manager / --set-env-vars.
 // Locally they come from the shell or a .env you export before `npm run dev`.
 //
