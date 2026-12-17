@@ -55,6 +55,19 @@ SCRIPTS
     verify_jwt=false), which creates + labels the draft as JAMES, reusing
     email_drafter's GMAIL_OAUTH_* edge secrets. Requires LEADERX_DRAFT_FN_URL +
     LEADERX_DRAFT_FN_TOKEN (shared secret, x-leaderx-token header).
+- supabase/functions/create-leaderx-draft/index.ts — Supabase edge function (DEPLOYED to
+  aivitcomiywiysrfwqxt, verify_jwt=false) that creates a Gmail draft as james@ and
+  applies the "Leader X to Action" label. Auth: x-leaderx-token header ==
+  LEADERX_DRAFT_FN_TOKEN edge secret. Reuses GMAIL_OAUTH_* edge secrets. Not part of
+  the Docker image; redeploy separately.
+- scripts/mint-google-readonly-token.mjs — one-time local helper: loopback OAuth
+  consent (drive.readonly + spreadsheets.readonly) -> prints a refresh token. Run as
+  Julienne. Reads the client id/secret from a client_secret file (tolerates a
+  mangled non-JSON file) or env.
+- scripts/finish-leaderx-deploy.ps1 — one-time PowerShell: stores the three
+  google-oauth-* secrets from the mint output file, grants the Cloud Run runtime
+  service account Secret Accessor on them + LEADERX_DRAFT_FN_TOKEN, then deploys.
+  Contains no secret values (reads them from the mint output file).
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
   deployment_script.txt — original one-line deploy command.
 

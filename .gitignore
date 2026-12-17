@@ -12,3 +12,6 @@ npm-debug.log*
 hunter_io_api_key.txt
 secrets/
 service-account*.json
+*client_secret*
+claudegwscli-*
+*.output

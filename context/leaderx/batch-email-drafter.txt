@@ -79,6 +79,19 @@ GOTCHAS
 - Reads depend on Julienne's personal Drive/Sheets access: if she loses access to the
   campaign files or her token is revoked, folder listing / sheet reads break (drafts,
   on James's token, are unaffected).
-- Status (2026-12-17): code + edge function deployed; LEADERX_DRAFT_FN_TOKEN set on
-  both sides. STILL PENDING to go live: mint Julienne's GOOGLE_OAUTH_* read token and
-  the Cloud Run one-time deploy (deploy_updates.txt). Not yet verified end to end.
+- Status (2026-12-17): DEPLOYED. Edge function live; Cloud Run revision
+  sales-leads-review-00020-6lp serving with GOOGLE_OAUTH_* (Julienne's read token),
+  LEADERX_DRAFT_FN_URL and LEADERX_DRAFT_FN_TOKEN. /api/health ok. NOT yet verified
+  end to end in the UI (folder dropdown + one real submit -> draft in James's
+  "Leader X to Action" label). The Secret Manager secret for the shared token is
+  named LEADERX_DRAFT_FN_TOKEN (uppercase); the three Google ones are lowercase
+  google-oauth-client-id / -client-secret / -refresh-token. GSM names are
+  case-sensitive.
+- The refresh token and client secret were exposed in a chat during setup: rotate the
+  refresh token (re-run scripts/mint-google-readonly-token.mjs, then
+  scripts/finish-leaderx-deploy.ps1 -Out <new output file>, revoke the old grant at
+  myaccount.google.com/permissions) and optionally reset the client secret in GCP.
+- Setup gotchas hit: the `!` prompt in Claude Code is bash (not PowerShell); pasting
+  multi-line PowerShell or literal env-var names can be mangled - run the
+  finish-leaderx-deploy.ps1 script file instead. `cmd /c start <url>` truncates URLs
+  at '&' (the mint script uses Start-Process).
