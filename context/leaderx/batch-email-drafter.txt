@@ -6,9 +6,10 @@ Submit on public/batch_email_drafter.html starts a background job: for each tick
 sub-folder of the Leader X Drive folder (id in DRIVE_FOLDER_ID, batch-drafter.js),
 read every Google Sheet's FIRST tab (col B = email, col C = first name; rows with
 no valid email, e.g. headers, are skipped), render email_draft.html per recipient,
-and create a Gmail DRAFT (never send) in james@'s mailbox with
-server/assets/LeaderX_March_2027.pdf attached. A summary email goes to the
-requester (from the JWT, never from the client) + notify addresses.
+and create a Gmail DRAFT (never send) in james@'s mailbox under the "Leader X to
+Action" label (task main_task.8), with server/assets/LeaderX_March_2027.pdf
+attached. A summary email goes to the requester (from the JWT, never from the
+client) + notify addresses.
 
 PLACEHOLDERS (batch-drafter.js)
 - firstname_placeholder -> col C (falls back to "there").
@@ -20,13 +21,36 @@ PLACEHOLDERS (batch-drafter.js)
 - Subject (not specified in the brief; default): "Leader X — March 2027".
 - One draft per email address per run (duplicates skipped, counted).
 
-AUTH / CONFIG
-server/providers/google.js: dependency-free; OAuth refresh token -> access token
-(cached). Env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN; scopes
-drive.readonly, spreadsheets.readonly, gmail.compose. The existing
-email_drafter refresh token is Gmail-only, so James must re-consent to add Drive +
-Sheets. Unset -> GET /leaderx/folders returns {configured:false} and the page shows
-"not connected yet" (POST returns 503).
+AUTH / CONFIG  (split across TWO Google identities)
+Drive + Sheets READS run as julienne@ (she has team access to the campaign files);
+the Gmail DRAFT is created as james@ via a separate Supabase edge function. This
+avoids re-consenting James: no existing token carried Drive+Sheets scope, and
+James's Gmail token is reused where it already lives (Supabase) rather than copied.
+
+(A) Reads — server/providers/google.js: dependency-free OAuth refresh token ->
+    access token (cached). Env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET /
+    _REFRESH_TOKEN = JULIENNE's token, scopes drive.readonly + spreadsheets.readonly
+    ONLY (no Gmail scope here). Mint it with scripts/mint-google-readonly-token.mjs
+    (installed-app loopback flow on the claudegwscli client; run AS Julienne).
+    Prereq: claudegwscli-502400 must have Drive + Sheets APIs enabled and the OAuth
+    consent screen set to INTERNAL (else the restricted drive.readonly scope expires
+    the refresh token after 7 days). Unset -> hasSource('google') false; GET
+    /leaderx/folders returns {configured:false}, page shows "not connected yet".
+
+(B) Drafts — server/providers/leaderx-draft.js POSTs each raw RFC-822 message to the
+    create-leaderx-draft Supabase edge function (supabase/functions/, deployed to
+    aivitcomiywiysrfwqxt, verify_jwt=false). That function reuses the GMAIL_OAUTH_*
+    edge-function secrets already saved by email_drafter_edge_function (James's Gmail
+    token; scope https://mail.google.com/ covers drafts + labels), creates the draft
+    in James's mailbox and applies the "Leader X to Action" label (creating it if
+    absent). Auth is a shared secret: LEADERX_DRAFT_FN_TOKEN must match on both sides
+    (Supabase edge secret + Cloud Run env, sent as the x-leaderx-token header). Env
+    LEADERX_DRAFT_FN_URL + LEADERX_DRAFT_FN_TOKEN; unset -> hasSource('leaderxDraft')
+    false and POST /leaderx/batch-draft returns 503.
+
+Completion summary email now goes out over the site's own SMTP (MAG Sales Hub /
+julienne@, via server/lib/mailer.js sendMail) — NOT as James. It's an internal
+notice, so it needs no Gmail token; James's token is used only to create the drafts.
 
 ROUTES (server/index.js, under requireAuth + requireFullAccess)
 GET /api/sales/leaderx/folders; POST /api/sales/leaderx/batch-draft
@@ -45,4 +69,16 @@ GOTCHAS
   Cloud Run "failed to start on PORT=8080" on 2026-12-16 before the COPY was added.
 - No dedupe against previously drafted emails across runs: re-submitting a folder
   creates duplicate drafts.
-- Not yet verified end to end against live Google (credentials not provisioned).
+- The edge function (supabase/functions/create-leaderx-draft) is NOT in the Docker
+  image and NOT deployed by deploy_updates.txt — it's a separate Supabase artifact.
+  Redeploy it via the Supabase MCP deploy_edge_function (or CLI) to project
+  aivitcomiywiysrfwqxt, verify_jwt=false, when you change it.
+- The function depends on email_drafter's GMAIL_OAUTH_* edge secrets. If that
+  shared token is ever revoked/re-authed (see email_drafter_edge_function), drafting
+  breaks here too — mint a replacement there and it flows through automatically.
+- Reads depend on Julienne's personal Drive/Sheets access: if she loses access to the
+  campaign files or her token is revoked, folder listing / sheet reads break (drafts,
+  on James's token, are unaffected).
+- Status (2026-12-17): code + edge function deployed; LEADERX_DRAFT_FN_TOKEN set on
+  both sides. STILL PENDING to go live: mint Julienne's GOOGLE_OAUTH_* read token and
+  the Cloud Run one-time deploy (deploy_updates.txt). Not yet verified end to end.

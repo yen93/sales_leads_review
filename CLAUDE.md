@@ -20,9 +20,18 @@ if this file grows past ~400 lines.
 - Pages share `public/app.js` (auth, fetch helpers, sortable table, sidebar).
   Sidebar groups: Outbound (3 queues) / Leader X (Batch Email Drafter).
 - Leader X Batch Email Drafter: Drive folder -> Sheets -> Gmail DRAFTS (never
-  sends) as james@. Deep detail: `context/leaderx/batch-email-drafter.txt` (open
-  it before working here; update it, not this file). Dockerfile must COPY any
-  file read at runtime outside server/ and public/ (e.g. email_draft.html).
+  sends) in james@'s mailbox under the "Leader X to Action" label. AUTH IS SPLIT:
+  Drive/Sheets are READ as julienne@ (GOOGLE_OAUTH_*, readonly); the draft is
+  created as james@ by the create-leaderx-draft Supabase edge function
+  (supabase/functions/, project aivitcomiywiysrfwqxt), which reuses
+  email_drafter's GMAIL_OAUTH_* secrets — so James never re-consents. The Express
+  app calls it via LEADERX_DRAFT_FN_URL with the LEADERX_DRAFT_FN_TOKEN shared
+  secret. The completion summary emails over the site SMTP (julienne@), not as
+  James. Deep detail: `context/leaderx/batch-email-drafter.txt` (open it before
+  working here; update it, not this file). The edge function is NOT in the Docker
+  image / deploy_updates.txt — redeploy it separately via the Supabase MCP.
+  Dockerfile must COPY any file read at runtime outside server/ and public/ (e.g.
+  email_draft.html).
 - Run: `npm install`, set env (`.env.example`), `npm run dev` (port 8080). Without
   GMAIL_APP_PASSWORD, login codes print to the server console.
 
@@ -37,7 +46,9 @@ if this file grows past ~400 lines.
   persist across redeploys.
 - Secret NAMES only: JWT_SECRET, SUPABASE_DB_URL, GMAIL_USER, GMAIL_APP_PASSWORD,
   HUNTER_API_KEY, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET,
-  GOOGLE_OAUTH_REFRESH_TOKEN. Never write values into files. (HUNTER_API_KEY powers the
+  GOOGLE_OAUTH_REFRESH_TOKEN (now julienne@'s Drive/Sheets-readonly token),
+  LEADERX_DRAFT_FN_TOKEN (shared secret for the draft edge function; LEADERX_DRAFT_FN_URL
+  is a plain env var, not a secret). Never write values into files. (HUNTER_API_KEY powers the
   Alternate Leads "Enrich" action; when unset, enrichment shows a not-configured
   state. The secret already exists in Secret Manager as hunter-io-api-key; it is
   wired onto the service with the ONE-TIME --update-secrets block in

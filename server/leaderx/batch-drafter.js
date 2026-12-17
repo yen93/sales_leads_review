@@ -29,9 +29,9 @@ import {
   listSpreadsheets,
   firstTabTitle,
   readValues,
-  createDraft,
-  sendMessage,
 } from '../providers/google.js';
+import { createLeaderXDraft, leaderxDraftConfigured } from '../providers/leaderx-draft.js';
+import { sendMail } from '../lib/mailer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -57,6 +57,10 @@ const SEASONS = ['Summer', 'Autumn', 'Winter', 'Spring', 'Fall'];
 // change it here if the campaign needs different wording.
 const SUBJECT = 'Leader X — March 2027';
 const FROM = 'James Castrission <james@myadventuregroup.com.au>';
+
+// Gmail label the drafts are filed under in James's mailbox (task main_task.8).
+// The create-leaderx-draft edge function creates the label if it doesn't exist.
+const DRAFT_LABEL = 'Leader X to Action';
 
 // Runtime assets — loaded lazily and cached on first draft (NOT at import time),
 // so a missing asset degrades the drafter into a clear error instead of crashing
@@ -198,7 +202,8 @@ export function getJob(id) {
  * Returns { jobId } immediately; the work runs in the background.
  */
 export async function startBatchDraft({ folderIds, requesterEmail, notifyEmails }) {
-  if (!googleConfigured()) { const e = new Error('Google API is not configured.'); e.code = 'GOOGLE_NOT_CONFIGURED'; throw e; }
+  if (!googleConfigured()) { const e = new Error('Google (Drive/Sheets) access is not configured.'); e.code = 'GOOGLE_NOT_CONFIGURED'; throw e; }
+  if (!leaderxDraftConfigured()) { const e = new Error('Gmail draft function is not configured.'); e.code = 'DRAFT_FN_NOT_CONFIGURED'; throw e; }
   if (!Array.isArray(folderIds) || !folderIds.length) { const e = new Error('Select at least one folder.'); e.code = 'NO_FOLDERS'; throw e; }
 
   const all = await listSubFolders(DRIVE_FOLDER_ID);
@@ -270,7 +275,7 @@ async function runJob(job, folders) {
             folderYear: cohort.year || new Date().getFullYear(),
             albumUrl,
           });
-          await createDraft(buildRawMessage({ to: email, html }));
+          await createLeaderXDraft(buildRawMessage({ to: email, html }), DRAFT_LABEL);
           job.counts.drafted++; fRec.drafted++;
         } catch (err) {
           job.counts.failed++; fRec.failed++;
@@ -320,22 +325,10 @@ async function sendCompletionEmail(job) {
         `<th style="padding:4px 10px;border:1px solid #ddd">Album</th></tr></thead><tbody>${perFolderRows}</tbody></table>`
       : '') +
     errorsHtml +
-    `<p style="color:#666">Drafts (not sent) are in James's Gmail Drafts. Requested by ${escHtml(job.requesterEmail || 'unknown')}.</p>`;
+    `<p style="color:#666">Drafts (not sent) are in James's Gmail, under the "${escHtml(DRAFT_LABEL)}" label. Requested by ${escHtml(job.requesterEmail || 'unknown')}.</p>`;
 
-  const raw = Buffer.from(
-    [
-      `From: ${FROM}`,
-      `To: ${recipients.join(', ')}`,
-      `Subject: ${encodeHeader(subjectText)}`,
-      'MIME-Version: 1.0',
-      'Content-Type: text/html; charset="UTF-8"',
-      'Content-Transfer-Encoding: base64',
-      '',
-      chunk76(Buffer.from(html, 'utf8').toString('base64')),
-      '',
-    ].join('\r\n'),
-    'utf8'
-  ).toString('base64url');
-
-  await sendMessage(raw);
+  // Sent over the site's own SMTP (MAG Sales Hub / julienne@) — NOT as James. This
+  // is just an internal completion notice, so it doesn't need James's Gmail token;
+  // that token is only used (via the edge function) to create the drafts.
+  await sendMail({ to: recipients, subject: subjectText, html });
 }

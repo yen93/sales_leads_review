@@ -6,6 +6,7 @@
 5. once submitted, draft email_draft for each email address in each sheet in each folder in drive_folder.
 6. see placeholder_rules
 7. find the email addresses in the 2nd column in the 1st tab of each sheet
+8. save the email drafts in "Leader X to Action" gmail label in James' Account
 
 **placeholder_rules:**
 firstname_placeholder - 3rd col of each sheet

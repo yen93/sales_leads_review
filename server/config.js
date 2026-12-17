@@ -32,18 +32,30 @@ export const config = {
     apiKey: env.HUNTER_API_KEY || '',
   },
   google: {
-    // OAuth (installed-app) client that acts AS james@myadventuregroup.com.au via a
-    // long-lived refresh token — the same pattern as email_drafter_edge_function,
-    // extended here with Drive + Sheets read scopes. Powers the Leader X Batch
-    // Email Drafter: lists the campaign Drive folder, reads each cohort Sheet, and
-    // creates Gmail drafts in James's mailbox. When unset, the drafter shows a
-    // "not configured" state. Consent (once, as James) must cover:
+    // OAuth (installed-app) client that READS Google Drive + Sheets AS
+    // julienne@myadventuregroup.com.au (the requester has team access to the Leader
+    // X campaign files). Powers the Leader X Batch Email Drafter's discovery half:
+    // lists the campaign Drive folder and reads each cohort Sheet. Gmail DRAFT
+    // creation is handled separately by the create-leaderx-draft edge function (see
+    // `leaderxDraft` below), which holds James's Gmail token — so THIS token needs
+    // only read scopes (consent once, as Julienne):
     //   https://www.googleapis.com/auth/drive.readonly
     //   https://www.googleapis.com/auth/spreadsheets.readonly
-    //   https://www.googleapis.com/auth/gmail.compose   (or gmail.modify)
+    // When any of the three is empty, folder listing shows a "not configured" state.
     oauthClientId: env.GOOGLE_OAUTH_CLIENT_ID || '',
     oauthClientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET || '',
     oauthRefreshToken: env.GOOGLE_OAUTH_REFRESH_TOKEN || '',
+  },
+  leaderxDraft: {
+    // Supabase edge function (create-leaderx-draft) that creates the Gmail DRAFT in
+    // James's mailbox and labels it "Leader X to Action". It reuses the GMAIL_OAUTH_*
+    // refresh token already saved as edge-function secrets (by
+    // email_drafter_edge_function) on the SAME Supabase project — so James's Gmail
+    // credential stays in Supabase and never reaches this Cloud Run service. We call
+    // it with a shared-secret header (LEADERX_DRAFT_FN_TOKEN, matching the function's
+    // own secret of the same name). When either is empty, drafting is "not configured".
+    url: env.LEADERX_DRAFT_FN_URL || '',
+    token: env.LEADERX_DRAFT_FN_TOKEN || '',
   },
 };
 
@@ -61,6 +73,8 @@ export function hasSource(name) {
           config.google.oauthClientSecret &&
           config.google.oauthRefreshToken
       );
+    case 'leaderxDraft':
+      return Boolean(config.leaderxDraft.url && config.leaderxDraft.token);
     default:
       return false;
   }

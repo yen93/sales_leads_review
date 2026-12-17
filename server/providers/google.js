@@ -1,11 +1,12 @@
-// Google API provider — a tiny REST client for Drive, Sheets and Gmail that acts
-// AS james@myadventuregroup.com.au via an OAuth refresh token (installed-app flow).
+// Google API provider — a tiny REST client for Drive + Sheets that READS AS
+// julienne@myadventuregroup.com.au via an OAuth refresh token (installed-app flow).
 //
 // Deliberately dependency-free: it uses Node 20's global fetch and refreshes the
 // access token by hand, keeping the project's lean dependency set (no googleapis).
-// This mirrors email_drafter_edge_function's "act as james@ with a refresh token"
-// approach, extended with Drive + Sheets read scopes so the Leader X Batch Email
-// Drafter can read the campaign folder and leave drafts in James's mailbox.
+// Scope is read-only (drive.readonly + spreadsheets.readonly): it lists the Leader X
+// campaign folder and reads each cohort Sheet. The Gmail DRAFT is created elsewhere —
+// by the create-leaderx-draft Supabase edge function, which holds James's Gmail token
+// (see server/providers/leaderx-draft.js) — so no Gmail scope is needed here.
 //
 // When Google isn't configured (missing OAuth env), hasSource('google') is false
 // and callers surface a "not configured" state — nothing here hard-fails at import.
@@ -15,7 +16,6 @@ import { config, hasSource } from '../config.js';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const DRIVE_URL = 'https://www.googleapis.com/drive/v3';
 const SHEETS_URL = 'https://sheets.googleapis.com/v4/spreadsheets';
-const GMAIL_URL = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 // Cached access token { value, expiresAt(ms) }. Refreshed ~1 min before expiry.
 let _token = null;
@@ -128,22 +128,6 @@ export async function readValues(spreadsheetId, range) {
   return data.values || [];
 }
 
-/** Create a Gmail draft from a raw RFC-822 message (base64url). Returns { id }. */
-export async function createDraft(rawBase64Url) {
-  const data = await gfetch(`${GMAIL_URL}/drafts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message: { raw: rawBase64Url } }),
-  });
-  return { id: data.id, messageId: data.message && data.message.id };
-}
-
-/** Send a Gmail message from a raw RFC-822 message (base64url). Returns { id }. */
-export async function sendMessage(rawBase64Url) {
-  const data = await gfetch(`${GMAIL_URL}/messages/send`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw: rawBase64Url }),
-  });
-  return { id: data.id };
-}
+// Gmail draft creation lives in server/providers/leaderx-draft.js (it runs in the
+// create-leaderx-draft edge function, as james@), NOT here — this provider is the
+// read-only (julienne@) Drive/Sheets half.

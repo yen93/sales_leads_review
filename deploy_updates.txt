@@ -41,23 +41,51 @@
 
 
 # ============================================================================
-# ONE-TIME ONLY — wire Google access (Leader X → Batch Email Drafter).
-# The drafter reads the campaign Drive folder + each cohort Sheet and creates
-# Gmail DRAFTS as james@ via an OAuth refresh token (Drive/Sheets readonly +
-# Gmail compose). Prerequisite: mint a refresh token by consenting ONCE as
-# james@myadventuregroup.com.au over an OAuth client that allows these scopes:
-#     https://www.googleapis.com/auth/drive.readonly
-#     https://www.googleapis.com/auth/spreadsheets.readonly
-#     https://www.googleapis.com/auth/gmail.compose
-# (You can reuse the email_drafter OAuth client, but you must RE-CONSENT to add
-#  the Drive/Sheets scopes — the existing n8n/drafter refresh token is Gmail-only.)
+# ONE-TIME ONLY — wire the Leader X → Batch Email Drafter.
 #
-# Then create the three secrets (once) and map them onto the service:
+# The drafter has two halves, each with its own Google identity:
+#   (A) Drive + Sheets READS — as julienne@ (you have team access to the campaign
+#       files). Read-only OAuth refresh token (drive.readonly + spreadsheets.readonly).
+#   (B) Gmail DRAFT creation — as james@. NOT done by this Cloud Run service; it is
+#       offloaded to the Supabase edge function `create-leaderx-draft`, which reuses
+#       the GMAIL_OAUTH_* refresh token already saved as edge-function secrets by
+#       email_drafter_edge_function. This service just calls that function.
 #
-# echo -n "<client id>"     | gcloud secrets create google-oauth-client-id     --project claudegwscli-502400 --data-file=-
-# echo -n "<client secret>" | gcloud secrets create google-oauth-client-secret --project claudegwscli-502400 --data-file=-
-# echo -n "<refresh token>" | gcloud secrets create google-oauth-refresh-token --project claudegwscli-502400 --data-file=-
-
+# ---- (A) Mint Julienne's Drive/Sheets refresh token (one consent) --------------
+# Run the helper (installed-app flow, claudegwscli client), sign in AS JULIENNE,
+# approve Drive + Sheets read. It prints the refresh token locally:
+#     node scripts/mint-google-readonly-token.mjs "C:\Users\Cloverly\Downloads\claudegwscli-client_secret.txt"
+# Prereqs in GCP project claudegwscli-502400: Drive API + Sheets API enabled, and the
+# OAuth consent screen set to INTERNAL (else the restricted drive.readonly scope makes
+# the refresh token expire after 7 days).
+#
+# Create the three secrets (once) from the printed values. PowerShell note: do NOT
+# use `echo -n ... | gcloud` here — PowerShell's echo appends a newline that would
+# corrupt the token. Write each value with [IO.File]::WriteAllText (no newline, no
+# BOM) to a temp file, create the secret from it, then delete the temp file:
+#
+# $gcloud = "C:\Users\Cloverly\AppData\Local\Google\Cloud SDK\google-cloud-sdk\bin\gcloud.cmd"
+# function New-Secret($name, $val) {
+#   $f = Join-Path $env:TEMP "sec.txt"; [IO.File]::WriteAllText($f, $val)
+#   & $gcloud secrets create $name --project claudegwscli-502400 --data-file=$f
+#   Remove-Item $f
+# }
+# New-Secret google-oauth-client-id     "<client id>"
+# New-Secret google-oauth-client-secret "<client secret>"
+# New-Secret google-oauth-refresh-token "<refresh token>"
+#
+# ---- (B) Wire the draft edge function ------------------------------------------
+# The function is deployed to the Supabase project aivitcomiywiysrfwqxt (same project
+# the sales app uses) with verify_jwt = false. It needs two of its own Supabase
+# edge-function secrets: the already-present GMAIL_OAUTH_* (from email_drafter) and a
+# shared secret LEADERX_DRAFT_FN_TOKEN. This service authenticates to it with the SAME
+# token value via the x-leaderx-token header. Create a Secret Manager secret holding
+# that same value (reuse the New-Secret helper above):
+# New-Secret LEADERX_DRAFT_FN_TOKEN "<the shared token>"   (Secret Manager secret name)
+#
+# LEADERX_DRAFT_FN_URL is not secret — it's the function's public URL:
+#   https://aivitcomiywiysrfwqxt.supabase.co/functions/v1/create-leaderx-draft
+#
 # NOTE: --no-cpu-throttling (CPU always allocated) is REQUIRED here. The drafter
 # runs the batch as a background job that keeps working AFTER the HTTP response
 # returns; with Cloud Run's default per-request CPU, that work would be paused and
@@ -67,8 +95,9 @@
   --source "C:\Users\Cloverly\claude_code\sales_leads_review" `
   --region australia-southeast1 `
   --no-cpu-throttling `
-  --update-secrets "GOOGLE_OAUTH_CLIENT_ID=google-oauth-client-id:latest,GOOGLE_OAUTH_CLIENT_SECRET=google-oauth-client-secret:latest,GOOGLE_OAUTH_REFRESH_TOKEN=google-oauth-refresh-token:latest"
+  --set-env-vars "LEADERX_DRAFT_FN_URL=https://aivitcomiywiysrfwqxt.supabase.co/functions/v1/create-leaderx-draft" `
+  --update-secrets "GOOGLE_OAUTH_CLIENT_ID=google-oauth-client-id:latest,GOOGLE_OAUTH_CLIENT_SECRET=google-oauth-client-secret:latest,GOOGLE_OAUTH_REFRESH_TOKEN=google-oauth-refresh-token:latest,LEADERX_DRAFT_FN_TOKEN=LEADERX_DRAFT_FN_TOKEN:latest"
 
 # As with Hunter, if a Secret Manager permission error appears, grant the runtime
-# service account roles/secretmanager.secretAccessor on each of the three secrets
+# service account roles/secretmanager.secretAccessor on each of the four secrets
 # and re-run the block above.

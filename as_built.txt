@@ -1,6 +1,8 @@
 ================================================================================
 AS-BUILT — MAG Sales Hub (repo: sales_leads_review)
-Last updated: 2026-12-16 (added Leader X > Batch Email Drafter; nav grouped into Outbound / Leader X)
+Last updated: 2026-12-17 (Leader X drafter auth split: reads as julienne@ via
+GOOGLE_OAUTH_*, drafts as james@ via the create-leaderx-draft Supabase edge function;
+drafts labelled "Leader X to Action")
 ================================================================================
 
 SCRIPTS
@@ -37,14 +39,22 @@ SCRIPTS
 - server/leaderx/batch-drafter.js — lists sub-folders of the Leader X Drive folder;
   background job reads each Sheet's first tab (col B email, col C first name),
   fills email_draft.html (firstname / years from folder year / season photo-album
-  link, else removes the album paragraph), creates Gmail DRAFTS (never sends) as
-  james@ with server/assets/LeaderX_March_2027.pdf attached, then emails a summary
-  to requester + notify list. Template/PDF read lazily. Jobs are in-memory.
+  link, else removes the album paragraph), creates Gmail DRAFTS (never sends) in
+  james@'s mailbox under the "Leader X to Action" label, with
+  server/assets/LeaderX_March_2027.pdf attached, then emails a summary to requester
+  + notify list (over the site's own SMTP, as julienne@, NOT as James).
+  Template/PDF read lazily. Jobs are in-memory.
   Routes: GET /api/sales/leaderx/folders, POST /leaderx/batch-draft, GET /leaderx/jobs/:id.
-- server/providers/google.js — dependency-free Google REST client (OAuth refresh
-  token -> Drive/Sheets/Gmail). Requires: GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET /
-  _REFRESH_TOKEN (scopes drive.readonly, spreadsheets.readonly, gmail.compose).
-  Unset -> page shows "not connected yet".
+- AUTH IS SPLIT across two Google identities (so James needn't re-consent):
+  - server/providers/google.js — dependency-free Google REST client that READS
+    Drive + Sheets as JULIENNE. Requires GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET /
+    _REFRESH_TOKEN (scopes drive.readonly + spreadsheets.readonly ONLY; mint via
+    scripts/mint-google-readonly-token.mjs, run as Julienne). Unset -> "not connected yet".
+  - server/providers/leaderx-draft.js — POSTs each raw message to the Supabase edge
+    function create-leaderx-draft (supabase/functions/, project aivitcomiywiysrfwqxt,
+    verify_jwt=false), which creates + labels the draft as JAMES, reusing
+    email_drafter's GMAIL_OAUTH_* edge secrets. Requires LEADERX_DRAFT_FN_URL +
+    LEADERX_DRAFT_FN_TOKEN (shared secret, x-leaderx-token header).
 - deploy_updates.txt — paste-and-run PowerShell to redeploy to Cloud Run.
   deployment_script.txt — original one-line deploy command.
 
@@ -153,12 +163,17 @@ EXTERNAL INTEGRATIONS
   Local key file hunter_io_api_key.txt is gitignored.
 - Supabase Postgres (project aivitcomiywiysrfwqxt) — pg pool; connection string in
   SUPABASE_DB_URL (Secret Manager).
-- Gmail SMTP — login-code emails; GMAIL_USER / GMAIL_APP_PASSWORD (Secret Manager).
-- Google APIs (Drive v3, Sheets v4, Gmail v1) — acting as james@ via OAuth refresh
-  token; env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET / _REFRESH_TOKEN (Secret
-  Manager names google-oauth-client-id / -client-secret / -refresh-token, to be
-  created; one-time block in deploy_updates.txt, which also sets --no-cpu-throttling).
-  Used only by the Leader X Batch Email Drafter.
+- Gmail SMTP — login-code emails AND the Leader X batch-draft completion summary;
+  GMAIL_USER / GMAIL_APP_PASSWORD (Secret Manager).
+- Google APIs (Drive v3, Sheets v4) — Leader X drafter READS, acting as julienne@
+  via OAuth refresh token; env GOOGLE_OAUTH_CLIENT_ID / _CLIENT_SECRET /
+  _REFRESH_TOKEN (Secret Manager names google-oauth-client-id / -client-secret /
+  -refresh-token, to be created; one-time block in deploy_updates.txt, which also
+  sets --no-cpu-throttling). Drive/Sheets READONLY scopes only.
+- Leader X draft edge function — the drafter's Gmail half; LEADERX_DRAFT_FN_URL
+  (env) + LEADERX_DRAFT_FN_TOKEN (Secret Manager name LEADERX_DRAFT_FN_TOKEN). The
+  function create-leaderx-draft on Supabase aivitcomiywiysrfwqxt creates/labels the
+  draft as james@, reusing email_drafter's GMAIL_OAUTH_* edge secrets.
 - Google Cloud Run service sales-leads-review (project claudegwscli-502400,
   australia-southeast1): https://sales-leads-review-659687081407.australia-southeast1.run.app
   JWT_SECRET is a plain env var on the service (generated at first deploy).

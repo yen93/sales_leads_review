@@ -321,9 +321,11 @@ sales.post('/insta-leads/:id/review', async (req, res) => {
 // --- Leader X: Batch Email Drafter ---
 // Lists the campaign Drive folder's sub-folders for the page's multi-select, and
 // kicks off a background job that drafts (never sends) a personalised Gmail draft
-// per recipient in James's mailbox. Reads Drive/Sheets + writes Gmail drafts as
-// james@ via the Google OAuth provider; degrades to a "not configured" state when
-// Google isn't wired (parallels the Hunter enrichment convention).
+// per recipient in James's mailbox, labelled "Leader X to Action". Drive/Sheets are
+// read as julienne@ (GOOGLE_OAUTH_*); the drafts are created by the
+// create-leaderx-draft Supabase edge function as james@ (it holds James's Gmail
+// token). Degrades to a "not configured" state when either half isn't wired
+// (parallels the Hunter enrichment convention).
 sales.get('/leaderx/folders', async (_req, res) => {
   try {
     res.json(await listCampaignFolders());
@@ -346,7 +348,8 @@ sales.post('/leaderx/batch-draft', async (req, res) => {
     });
     res.json(out);
   } catch (err) {
-    if (err.code === 'GOOGLE_NOT_CONFIGURED') return res.status(503).json({ error: 'Google access is not configured yet.' });
+    if (err.code === 'GOOGLE_NOT_CONFIGURED') return res.status(503).json({ error: 'Google (Drive/Sheets) access is not configured yet.' });
+    if (err.code === 'DRAFT_FN_NOT_CONFIGURED') return res.status(503).json({ error: 'The Gmail draft function is not configured yet.' });
     if (err.code === 'NO_FOLDERS') return res.status(400).json({ error: err.message });
     console.error('[sales:leaderx batch-draft]', err);
     res.status(502).json({ error: 'Failed to start the batch draft.', detail: err.message });

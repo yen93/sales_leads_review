@@ -56,3 +56,20 @@ export async function sendLoginCode(email, code) {
       `<p style="color:#666">It is valid for 10 minutes. If you didn't request it, you can ignore this email.</p>`,
   });
 }
+
+/**
+ * Generic notification send over the same Gmail SMTP transport (from the MAG Sales
+ * Hub account). Used for the Leader X batch-draft completion summary. Degrades the
+ * same way as sendLoginCode: when email isn't configured, it logs instead of
+ * throwing, so a missing SMTP credential never breaks a batch run.
+ * `to` may be a string or an array of addresses.
+ */
+export async function sendMail({ to, subject, html, text }) {
+  const recipients = Array.isArray(to) ? to.filter(Boolean).join(', ') : to;
+  if (!hasSource('email')) {
+    console.log(`[mailer] email not configured — would send "${subject}" to ${recipients}`);
+    return;
+  }
+  const from = `MAG Sales Hub <${config.email.gmailUser}>`;
+  await getTransport().sendMail({ from, to: recipients, subject, html, text });
+}
