@@ -29,7 +29,10 @@ if this file grows past ~400 lines.
   secret. The completion summary emails over the site SMTP (julienne@), not as
   James. Deep detail: `context/leaderx/batch-email-drafter.txt` (open it before
   working here; update it, not this file). The edge function is NOT in the Docker
-  image / deploy_updates.txt — redeploy it separately via the Supabase MCP.
+  image / deploy_updates.txt — redeploy it separately via the Supabase MCP. Each
+  created draft is also logged to public.leader_x_draft_log (feeds a planned
+  post-approval batch sender). The live template is the ROOT email_draft.html;
+  leader_x_batch_email_drafter/ is only the user's reference copy.
   Dockerfile must COPY any file read at runtime outside server/ and public/ (e.g.
   email_draft.html).
 - Run: `npm install`, set env (`.env.example`), `npm run dev` (port 8080). Without

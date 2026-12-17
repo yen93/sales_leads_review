@@ -8,8 +8,19 @@ read every Google Sheet's FIRST tab (col B = email, col C = first name; rows wit
 no valid email, e.g. headers, are skipped), render email_draft.html per recipient,
 and create a Gmail DRAFT (never send) in james@'s mailbox under the "Leader X to
 Action" label (task main_task.8), with server/assets/LeaderX_March_2027.pdf
-attached. A summary email goes to the requester (from the JWT, never from the
-client) + notify addresses.
+attached. Each created draft is then logged (best-effort) to
+public.leader_x_draft_log. A summary email goes to the requester (from the JWT,
+never from the client) + notify addresses.
+
+DRAFT LOG (public.leader_x_draft_log)
+One row per created draft, for the planned post-approval batch SENDER. Columns:
+draft_id (Gmail draft id, unique natural key), message_id, thread_id,
+recipient_email, first_name, folder_name, season, cohort_year, subject,
+gmail_label, requester_email, job_id, status ('drafted'|'approved'|'sent'),
+created_at, approved_at, sent_at. Written by logDraft() in batch-drafter.js via a
+plain pg INSERT ... ON CONFLICT (draft_id) DO NOTHING (never truncates; re-running a
+folder makes NEW drafts with new ids = new rows). Logging failure is non-fatal: the
+draft is already created, the error is recorded on the job, drafted count stands.
 
 PLACEHOLDERS (batch-drafter.js)
 - firstname_placeholder -> col C (falls back to "there").
@@ -18,7 +29,13 @@ PLACEHOLDERS (batch-drafter.js)
   season/year parsed from the folder name. No album for that cohort -> the whole
   "I thought you might enjoy ... relive the adventure." paragraph is removed.
 - To add an album: add a "Season YYYY" entry to PHOTO_ALBUMS.
-- Subject (not specified in the brief; default): "Leader X — March 2027".
+- Subject (171226 brief): "Invest in Your Rising Stars with Leader X 🏕️" (SUBJECT in
+  batch-drafter.js; the emoji is RFC-2047-encoded by encodeHeader).
+- Template email_draft.html (171226): spacing matches
+  leader_x_batch_email_drafter/leader_x_email_draft.html (the user's reference copy;
+  live template is the ROOT email_draft.html the engine/Dockerfile use). The two
+  inline emojis (📽️ 📄) are Noto 72.png images sized to width/height 20 +
+  vertical-align:middle so they render at text size (per should_be_emoji_size.png).
 - One draft per email address per run (duplicates skipped, counted).
 
 AUTH / CONFIG  (split across TWO Google identities)

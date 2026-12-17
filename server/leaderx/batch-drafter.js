@@ -32,6 +32,7 @@ import {
 } from '../providers/google.js';
 import { createLeaderXDraft, leaderxDraftConfigured } from '../providers/leaderx-draft.js';
 import { sendMail } from '../lib/mailer.js';
+import { q, supabaseConfigured } from '../providers/supabase.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..', '..');
@@ -53,9 +54,9 @@ const PHOTO_ALBUMS = {
 
 const SEASONS = ['Summer', 'Autumn', 'Winter', 'Spring', 'Fall'];
 
-// Draft headers. No subject was given in the brief — this is a sensible default;
-// change it here if the campaign needs different wording.
-const SUBJECT = 'Leader X — March 2027';
+// Draft headers. Subject per the campaign brief (171226 notes). Contains an emoji,
+// which encodeHeader() RFC-2047-encodes for the Subject header.
+const SUBJECT = 'Invest in Your Rising Stars with Leader X 🏕️';
 const FROM = 'James Castrission <james@myadventuregroup.com.au>';
 
 // Gmail label the drafts are filed under in James's mailbox (task main_task.8).
@@ -232,6 +233,26 @@ export async function startBatchDraft({ folderIds, requesterEmail, notifyEmails 
   return { jobId: id };
 }
 
+/**
+ * Record one created draft in public.leader_x_draft_log (feeds the planned
+ * post-approval batch sender). Best-effort: skips silently when Supabase isn't
+ * configured or the draft has no id; the caller swallows any thrown error.
+ */
+async function logDraft({ draft, email, firstName, folder, cohort, job }) {
+  if (!supabaseConfigured() || !draft || !draft.id) return;
+  await q(
+    `insert into public.leader_x_draft_log
+       (draft_id, message_id, recipient_email, first_name, folder_name, season, cohort_year, subject, gmail_label, requester_email, job_id, status)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'drafted')
+     on conflict (draft_id) do nothing`,
+    [
+      draft.id, draft.messageId || null, email, firstName || null,
+      folder.name, cohort.season || null, cohort.year || null,
+      SUBJECT, DRAFT_LABEL, job.requesterEmail || null, job.id,
+    ]
+  );
+}
+
 async function runJob(job, folders) {
   const seenEmails = new Set(); // dedupe recipients across the whole run
 
@@ -275,8 +296,15 @@ async function runJob(job, folders) {
             folderYear: cohort.year || new Date().getFullYear(),
             albumUrl,
           });
-          await createLeaderXDraft(buildRawMessage({ to: email, html }), DRAFT_LABEL);
+          const draft = await createLeaderXDraft(buildRawMessage({ to: email, html }), DRAFT_LABEL);
           job.counts.drafted++; fRec.drafted++;
+          // Best-effort log for the planned post-approval batch sender. A logging
+          // failure must NOT undo/retry the draft (it's already created).
+          try {
+            await logDraft({ draft, email, firstName, folder, cohort, job });
+          } catch (err) {
+            if (job.errors.length < 50) job.errors.push(`${email}: draft created but DB log failed — ${err.message}`);
+          }
         } catch (err) {
           job.counts.failed++; fRec.failed++;
           if (job.errors.length < 50) job.errors.push(`${email}: draft failed — ${err.message}`);

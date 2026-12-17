@@ -2,7 +2,8 @@
 AS-BUILT — MAG Sales Hub (repo: sales_leads_review)
 Last updated: 2026-12-17 (Leader X drafter auth split: reads as julienne@ via
 GOOGLE_OAUTH_*, drafts as james@ via the create-leaderx-draft Supabase edge function;
-drafts labelled "Leader X to Action")
+drafts labelled "Leader X to Action"; new subject + emoji-sized template; each draft
+logged to public.leader_x_draft_log for the planned post-approval batch sender)
 ================================================================================
 
 SCRIPTS
@@ -199,6 +200,11 @@ DATA STORES (shared with ../dashboard)
   and UPDATE/DELETEs fresh rows only), public.educ_processed_messages and
   public.status (read-only). The Cloud Run DB role needs SELECT on all three plus
   INSERT/UPDATE/DELETE on manually_found_educ_leads.
+- public.leader_x_draft_log — one row per Leader X draft created (draft_id unique,
+  recipient/first_name, folder_name/season/cohort_year, subject, gmail_label,
+  requester_email, job_id, status drafted|approved|sent, created/approved/sent_at).
+  The drafter INSERTs (ON CONFLICT (draft_id) DO NOTHING). Feeds the planned
+  post-approval batch sender. Created via migration create_leader_x_draft_log.
 
 OTHER
 - Deployed revision may lag the working tree: card changes made after the first

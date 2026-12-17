@@ -1,0 +1,5 @@
+## update batch_email_drafter.html
+1. subject of the drafts should be "Invest in Your Rising Stars with Leader X 🏕️"
+2. update the spacing. see: "C:\Users\Cloverly\claude_code\sales_leads_review\leader_x_batch_email_drafter\leader_x_email_draft.html"
+3. update the emoji sizes. they should look like: "C:\Users\Cloverly\claude_code\sales_leads_review\leader_x_batch_email_drafter\should_be_emoji_size.png"
+4. create a supabase table to log the draftid of each draft, recipient email ad, season/folder name it was from, created_at, and other necessary data. will need this for the next automation i will build which is gonna be a batch sender for after the drafts have been approved by the final reviewer.
