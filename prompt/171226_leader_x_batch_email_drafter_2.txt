@@ -1,0 +1,6 @@
+## update batch_email_drafter.html
+1. firstname_placeholder should only say the firstname not the whole name
+2. update the vid_link
+
+**vid_link:**
+Watch our 60-second Executive X video: https://vimeo.com/1256035107/5a6c44e83f?share=copy&fl=sv&fe=ci

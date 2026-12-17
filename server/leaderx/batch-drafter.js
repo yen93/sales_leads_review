@@ -284,7 +284,8 @@ async function runJob(job, folders) {
 
       for (const row of rows) {
         const email = String((row && row[1]) || '').trim(); // col B
-        const firstName = String((row && row[2]) || '').trim(); // col C
+        // col C may hold a full name; the greeting uses the FIRST word only.
+        const firstName = String((row && row[2]) || '').trim().split(/\s+/)[0] || ''; // col C
         if (!isEmail(email)) { continue; } // header row / blank → silently skip
         const key = email.toLowerCase();
         if (seenEmails.has(key)) { job.counts.skipped++; fRec.skipped++; continue; }
